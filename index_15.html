@@ -1,0 +1,2604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="F1 Pit Wall" />
+  <meta name="theme-color" content="#050505" />
+  <title>F1 Pit-Wall Display</title>
+  <style>
+    :root {
+      --led-level: 0.85;
+      --led-glow: calc(var(--led-level) * 16px);
+      --led-alpha: calc(0.18 + var(--led-level) * 0.82);
+      --led-brightness: calc(0.35 + var(--led-level) * 0.90);
+      --row-pad: 7px 11px;
+      --row-gap: 5px;
+      --bg-void: #050608;
+      --panel-bg: #111318;
+      --sub-bg: #161920;
+      --help-bg: #0c0e13;
+      --border-dim: rgba(255, 255, 255, 0.12);
+      --text-main: #f4f4f5;
+      --text-muted: #9ca3af;
+      --accent-red: #e11d48;
+      --accent-green: #22c55e;
+      --accent-amber: #f59e0b;
+      --accent-cyan: #38bdf8;
+      --accent-purple: #c084fc;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-void);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+
+    /* Clean Crisp Pit-Wall Board */
+    .pit-board {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      background: linear-gradient(180deg, #0b0e14 0%, #050608 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      filter: brightness(var(--led-brightness));
+      transition: filter 80ms linear;
+    }
+
+    /* Top Header Strip */
+    .pit-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      background: #0d1017;
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .pit-title {
+      font-size: clamp(0.9rem, 1.6vw, 1.15rem);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #f8fafc;
+    }
+
+    .pit-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .status-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .status-chip.live-active {
+      background: rgba(34, 197, 94, 0.14);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #4ade80;
+    }
+
+    .status-chip.backoff-active {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: #fbbf24;
+    }
+
+    .top-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: #171b24;
+      color: #ffffff;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .top-btn.active-tab {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #7dd3fc;
+    }
+
+    .top-btn.help-accent {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+    }
+
+    /* Crisp Event Banner Split: 1/6 Lap Counter (Left) + 5/6 Track Status (Right) */
+    .event-banner-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 5fr);
+      gap: 8px;
+      align-items: stretch;
+      flex-shrink: 0;
+    }
+
+    .lap-banner-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #08151e;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 2px;
+      min-width: 0;
+      box-shadow: 0 0 var(--led-glow) rgba(56, 189, 248, calc(var(--led-alpha) * 0.24));
+    }
+
+    .lap-banner-label {
+      font-size: clamp(0.85rem, 1.6vw, 1.1rem);
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      color: var(--accent-cyan);
+      text-transform: uppercase;
+    }
+
+    .lap-banner-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: clamp(1.15rem, 2.7vw, 2.05rem);
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: #7dd3fc;
+      text-shadow: 0 0 var(--led-glow) rgba(125, 211, 252, calc(var(--led-alpha) * 0.5));
+      white-space: nowrap;
+    }
+
+    .event-banner {
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #0a1410;
+      border: 1px solid rgba(34, 197, 94, 0.38);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 2px;
+      min-width: 0;
+      flex-shrink: 0;
+      box-shadow: 0 0 var(--led-glow) rgba(34, 197, 94, calc(var(--led-alpha) * 0.28));
+      transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .event-banner.alert-sc {
+      background: #171207;
+      border-color: rgba(245, 158, 11, 0.55);
+      box-shadow: 0 0 var(--led-glow) rgba(245, 158, 11, calc(var(--led-alpha) * 0.32));
+    }
+
+    .event-banner.alert-red {
+      background: #1c090e;
+      border-color: rgba(225, 29, 72, 0.65);
+      box-shadow: 0 0 var(--led-glow) rgba(225, 29, 72, calc(var(--led-alpha) * 0.38));
+    }
+
+    .event-banner.alert-pit {
+      background: #08131b;
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 var(--led-glow) rgba(56, 189, 248, calc(var(--led-alpha) * 0.32));
+    }
+
+    .banner-top {
+      font-size: clamp(0.85rem, 1.6vw, 1.1rem);
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      color: var(--accent-green);
+      text-transform: uppercase;
+    }
+
+    .event-banner.alert-sc .banner-top {
+      color: var(--accent-amber);
+    }
+
+    .event-banner.alert-red .banner-top {
+      color: #fb7185;
+    }
+
+    .event-banner.alert-pit .banner-top {
+      color: var(--accent-cyan);
+    }
+
+    .banner-main {
+      font-size: clamp(1.15rem, 2.7vw, 2.05rem);
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #4ade80;
+      text-shadow: 0 0 var(--led-glow) rgba(74, 222, 128, calc(var(--led-alpha) * 0.55));
+      overflow-wrap: anywhere;
+    }
+
+    .event-banner.alert-sc .banner-main {
+      color: #fbbf24;
+      text-shadow: 0 0 var(--led-glow) rgba(251, 191, 36, calc(var(--led-alpha) * 0.55));
+    }
+
+    .event-banner.alert-red .banner-main {
+      color: #fda4af;
+      text-shadow: 0 0 var(--led-glow) rgba(251, 113, 133, calc(var(--led-alpha) * 0.55));
+    }
+
+    .event-banner.alert-pit .banner-main {
+      color: #7dd3fc;
+      text-shadow: 0 0 var(--led-glow) rgba(125, 211, 252, calc(var(--led-alpha) * 0.55));
+    }
+
+    /* Main Content Workspace */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding-right: 2px;
+    }
+
+    .dual-timing-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      align-items: center;
+      margin: auto 0;
+    }
+
+    @media (max-width: 720px) {
+      .dual-timing-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .timing-col-stack {
+      min-width: 0;
+      width: 100%;
+      max-width: 440px;
+      justify-self: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: var(--row-gap);
+    }
+
+    .timing-row {
+      display: grid;
+      grid-template-columns: 36px 48px minmax(64px, 1fr) 76px 34px;
+      align-items: center;
+      gap: 6px;
+      padding: var(--row-pad);
+      background: #0d1017;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 8px;
+      min-width: 0;
+      cursor: pointer;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+
+    .timing-row:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    .timing-row.fastest-lap {
+      border-color: rgba(192, 132, 252, 0.55);
+      background: #140e1d;
+    }
+
+    .timing-row.in-pit-row {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: #09131c;
+    }
+
+    .pos-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 800;
+      font-size: 0.86rem;
+      color: #e2e8f0;
+    }
+
+    .drv-code {
+      font-weight: 800;
+      font-size: 0.94rem;
+      letter-spacing: 0.04em;
+      color: #ffffff;
+    }
+
+    .timing-row.fastest-lap .drv-code {
+      color: var(--accent-purple);
+    }
+
+    .drv-team {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .drv-interval {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-align: right;
+      font-weight: 700;
+      font-size: 0.85rem;
+      color: #4ade80;
+      white-space: nowrap;
+      transition: color 160ms ease;
+    }
+
+    .drv-interval.int-leader {
+      color: #f8fafc;
+    }
+
+    .drv-interval.int-drs {
+      color: #fbbf24;
+      text-shadow: 0 0 8px rgba(251, 191, 36, 0.35);
+    }
+
+    .drv-interval.int-pit {
+      color: #38bdf8;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    .drv-interval.int-stale {
+      color: #64748b;
+    }
+
+    .timing-row.fastest-lap .drv-interval:not(.int-pit):not(.int-drs) {
+      color: var(--accent-purple);
+    }
+
+    .tyre-pill {
+      justify-self: end;
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      white-space: nowrap;
+    }
+
+    .tyre-S { color: #f87171; border-color: rgba(248, 113, 113, 0.5); }
+    .tyre-M { color: #facc15; border-color: rgba(250, 204, 21, 0.5); }
+    .tyre-H { color: #f8fafc; border-color: rgba(248, 250, 252, 0.5); }
+    .tyre-I { color: #4ade80; border-color: rgba(74, 222, 128, 0.5); }
+    .tyre-W { color: #38bdf8; border-color: rgba(56, 189, 248, 0.5); }
+
+    /* Telemetry Graphs View (Pace & Tyre Deg + Gap/Interval Trend) */
+    .graphs-workspace {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .driver-selector-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      background: #0d1017;
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .driver-chip-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .sel-label {
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+
+    .drv-toggle-chip {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #141821;
+      color: #cbd5e1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.74rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .drv-toggle-chip.selected {
+      border-color: var(--chip-color, #38bdf8);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+    }
+
+    .drv-swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--chip-color, #38bdf8);
+    }
+
+    .graphs-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 820px) {
+      .graphs-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .chart-card {
+      min-width: 0;
+      min-height: 0;
+      background: #0d1017;
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .chart-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .chart-title {
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: #f8fafc;
+    }
+
+    .chart-sub {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.71rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: #e2e8f0;
+    }
+
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 150px;
+      width: 100%;
+    }
+
+    .chart-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Pinned Bottom 4 Weather Cards (Dynamic Telemetry Color States) */
+    .bottom-weather-bar {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (max-width: 780px) {
+      .bottom-weather-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .weather-card {
+      min-width: 0;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: #0d1017;
+      border: 1px solid var(--border-dim);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 3px;
+      transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+    }
+
+    .weather-label {
+      width: 100%;
+      font-size: 0.66rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-muted);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .weather-val {
+      width: 100%;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: #38bdf8;
+      text-align: center;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      transition: color 220ms ease;
+    }
+
+    .weather-sub {
+      width: 100%;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 220ms ease;
+    }
+
+    /* Weather State Modifiers */
+    .weather-card.wx-dry {
+      background: #0d1017;
+      border-color: var(--border-dim);
+    }
+    .weather-card.wx-dry .weather-val {
+      color: #38bdf8;
+    }
+
+    .weather-card.wx-damp {
+      background: #0a1410;
+      border-color: rgba(34, 197, 94, 0.5);
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.14);
+    }
+    .weather-card.wx-damp .weather-val {
+      color: #4ade80;
+    }
+    .weather-card.wx-damp .weather-sub {
+      color: #86efac;
+    }
+
+    .weather-card.wx-wet {
+      background: #081520;
+      border-color: rgba(14, 165, 233, 0.65);
+      box-shadow: 0 0 12px rgba(14, 165, 233, 0.22);
+    }
+    .weather-card.wx-wet .weather-val {
+      color: #7dd3fc;
+    }
+    .weather-card.wx-wet .weather-sub {
+      color: #bae6fd;
+    }
+
+    .weather-card.wx-amber {
+      background: #161108;
+      border-color: rgba(245, 158, 11, 0.52);
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.15);
+    }
+    .weather-card.wx-amber .weather-val {
+      color: #fbbf24;
+    }
+    .weather-card.wx-amber .weather-sub {
+      color: #fde68a;
+    }
+
+    .weather-card.wx-danger {
+      background: #1a0a0f;
+      border-color: rgba(225, 29, 72, 0.58);
+      box-shadow: 0 0 12px rgba(225, 29, 72, 0.2);
+    }
+    .weather-card.wx-danger .weather-val {
+      color: #fb7185;
+    }
+    .weather-card.wx-danger .weather-sub {
+      color: #fecdd3;
+    }
+
+    .weather-card.wx-cold {
+      background: #09131c;
+      border-color: rgba(125, 211, 252, 0.45);
+    }
+    .weather-card.wx-cold .weather-val {
+      color: #7dd3fc;
+    }
+    .weather-card.wx-cold .weather-sub {
+      color: #bae6fd;
+    }
+
+    /* Centered Pit-Wall Matrix Controller Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(0, 0, 0, 0.62);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.hidden {
+      display: none !important;
+    }
+
+    .controller-modal {
+      width: 100%;
+      max-width: 880px;
+      max-height: 92dvh;
+      overflow-y: auto;
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .modal-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 8px #38bdf8;
+      flex-shrink: 0;
+    }
+
+    .modal-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #f8fafc;
+      overflow-wrap: anywhere;
+    }
+
+    .modal-subtitle {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      overflow-wrap: anywhere;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .help-btn, .done-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #1f2430;
+      color: #f8fafc;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .help-btn.active {
+      background: var(--accent-cyan);
+      border-color: var(--accent-cyan);
+      color: #050608;
+    }
+
+    /* On-Screen Button Reference Guide */
+    .help-drawer {
+      background: var(--help-bg);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .help-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .help-heading {
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+    }
+
+    .help-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+    }
+
+    .help-item {
+      min-width: 0;
+      padding: 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .help-name {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #f8fafc;
+      overflow-wrap: anywhere;
+    }
+
+    .help-desc {
+      font-size: 0.73rem;
+      line-height: 1.35;
+      color: var(--text-muted);
+      overflow-wrap: anywhere;
+    }
+
+    /* 3-Column Control Grid */
+    .ctrl-columns {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 780px) {
+      .ctrl-columns {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .ctrl-box {
+      min-width: 0;
+      width: 100%;
+      background: var(--sub-bg);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow: hidden;
+    }
+
+    .ctrl-group {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .ctrl-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .ctrl-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      overflow-wrap: anywhere;
+    }
+
+    .ctrl-val {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #fbbf24;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .seg-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .seg-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .sync-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      width: 100%;
+      min-width: 0;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #1f2430;
+      color: #e5e7eb;
+      font-size: 0.74rem;
+      font-weight: 600;
+      line-height: 1.2;
+      padding: 7px 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      text-align: center;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .ctrl-btn.active {
+      background: var(--accent-red);
+      border-color: var(--accent-red);
+      color: #ffffff;
+    }
+
+    .ctrl-btn.poll-on {
+      background: rgba(34, 197, 94, 0.22);
+      border-color: rgba(34, 197, 94, 0.6);
+      color: #4ade80;
+    }
+
+    .ctrl-btn.alert-green {
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #4ade80;
+    }
+
+    .ctrl-btn.alert-amber {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
+    }
+
+    .ctrl-btn.alert-red {
+      border-color: rgba(225, 29, 72, 0.55);
+      color: #fda4af;
+    }
+
+    .ctrl-btn.alert-cyan {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #38bdf8;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      margin: 4px 0;
+      accent-color: var(--accent-red);
+      cursor: pointer;
+    }
+
+    .buffer-note {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+
+    .modal-footer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #0c0e12;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .wake-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .wake-pill {
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      color: #4ade80;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .wake-pill.warn {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
+    }
+
+    .wake-pill.off {
+      background: rgba(225, 29, 72, 0.14);
+      border-color: rgba(225, 29, 72, 0.45);
+      color: #fda4af;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="pit-board" id="pitBoard">
+    <header class="pit-header">
+      <div class="pit-title" id="pitHeaderTitle">F1 PIT-WALL DISPLAY · FULL 22-CAR GRID</div>
+      <div class="pit-meta-row">
+        <span class="status-chip" id="topSourceChip">REPLAY</span>
+        <span class="status-chip" id="topPollChip">POLL 8s/30s/5m/20m: OFF</span>
+        <span class="status-chip" id="topColChip">INT</span>
+        <span class="status-chip" id="topSyncChip">SYNC 0s</span>
+        <button class="top-btn active-tab" id="btnViewGrid" type="button">22-Car Grid</button>
+        <button class="top-btn" id="btnViewGraphs" type="button">Pace &amp; Gap Graphs</button>
+        <button class="top-btn help-accent" id="topHelpBtn" type="button">Help</button>
+        <button class="top-btn" id="openModalBtn" type="button">Controller</button>
+      </div>
+    </header>
+
+    <section class="event-banner-row" aria-label="Lap Counter and Track Status">
+      <div class="lap-banner-box" id="lapBannerBox">
+        <div class="lap-banner-label">LAP</div>
+        <div class="lap-banner-val" id="lapBannerVal">58/71</div>
+      </div>
+      <div class="event-banner" id="eventBanner">
+        <div class="banner-top" id="eventBannerTitle">GREEN FLAG</div>
+        <div class="banner-main" id="eventBannerDetail">TRACK CLEAR · NORMAL RACING</div>
+      </div>
+    </section>
+
+    <!-- Main Workspace: 22-Car Dual Column Grid OR Pace & Gap Trend Graphs -->
+    <main class="workspace">
+      <section class="dual-timing-grid" id="gridViewSection" aria-label="22 Car Classification Grid">
+        <div class="timing-col-stack" id="timingColLeft"></div>
+        <div class="timing-col-stack" id="timingColRight"></div>
+      </section>
+
+      <section class="graphs-workspace hidden" id="graphsViewSection" aria-label="Pace and Gap Trend Graphs">
+        <div class="driver-selector-bar">
+          <div class="driver-chip-group" id="driverChipGroup">
+            <span class="sel-label">Focus Drivers (Max 4):</span>
+          </div>
+          <div class="driver-chip-group">
+            <button class="top-btn active-tab" id="btnGraphGapMode" type="button">Gap to Leader</button>
+            <button class="top-btn" id="btnGraphIntMode" type="button">Interval Ahead (DRS)</button>
+          </div>
+        </div>
+
+        <div class="graphs-grid">
+          <article class="chart-card">
+            <div class="chart-header">
+              <div>
+                <div class="chart-title">Lap Pace &amp; Tyre Degradation</div>
+                <div class="chart-sub" id="paceChartSub">Clean lap times (s) · Point color = tyre compound (S/M/H/I/W)</div>
+              </div>
+              <div class="chart-legend" id="paceLegend"></div>
+            </div>
+            <div class="canvas-wrap">
+              <canvas class="chart-canvas" id="paceCanvas"></canvas>
+            </div>
+          </article>
+
+          <article class="chart-card">
+            <div class="chart-header">
+              <div>
+                <div class="chart-title" id="gapChartTitle">Gap to Leader Trend</div>
+                <div class="chart-sub" id="gapChartSub">Time delta (s) across recent laps · Dashed line = 1.0s DRS range</div>
+              </div>
+              <div class="chart-legend" id="gapLegend"></div>
+            </div>
+            <div class="canvas-wrap">
+              <canvas class="chart-canvas" id="gapCanvas"></canvas>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <!-- Always-Visible Bottom 4 Weather Cards -->
+    <section id="weatherSection" class="bottom-weather-bar" aria-label="Track Weather Telemetry">
+      <article class="weather-card wx-dry" id="cardTrack">
+        <div class="weather-label">Track Temperature</div>
+        <div class="weather-val" id="wTrack">38.4 °C</div>
+        <div class="weather-sub" id="wTrackSub">Surface dry · High grip</div>
+      </article>
+      <article class="weather-card wx-dry" id="cardAir">
+        <div class="weather-label">Air Temperature</div>
+        <div class="weather-val" id="wAir">24.1 °C</div>
+        <div class="weather-sub" id="wAirSub">Ambient pit-lane sensor</div>
+      </article>
+      <article class="weather-card wx-dry" id="cardHum">
+        <div class="weather-label">Humidity &amp; Pressure</div>
+        <div class="weather-val" id="wHum">46% · 1014 hPa</div>
+        <div class="weather-sub" id="wHumSub">Atmospheric telemetry</div>
+      </article>
+      <article class="weather-card wx-dry" id="cardWind">
+        <div class="weather-label">Wind &amp; Rainfall</div>
+        <div class="weather-val" id="wWind">11.2 km/h · DRY</div>
+        <div class="weather-sub" id="wWindSub">Track status: GREEN</div>
+      </article>
+    </section>
+  </div>
+
+  <!-- Centered Pit-Wall Controller Modal -->
+  <div class="modal-backdrop" id="controllerBackdrop">
+    <div class="controller-modal" role="dialog" aria-modal="true" aria-label="Pit-Wall Controller">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <span class="live-dot"></span>
+          <div>
+            <div class="modal-title">Pit-Wall Matrix Controller</div>
+            <div class="modal-subtitle" id="modalModeSubtitle">Mode: Live Race Simulator (22-Car Grid)</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button class="help-btn" id="helpBtn" type="button" aria-expanded="false">Help</button>
+          <button class="done-btn" id="doneBtn" type="button">Done</button>
+        </div>
+      </div>
+
+      <!-- On-Screen Button Reference Guide -->
+      <div class="help-drawer hidden" id="helpDrawer" aria-label="Button Guide">
+        <div class="help-header">
+          <span class="help-heading">Button &amp; Control Guide</span>
+          <button class="done-btn" id="closeHelpBtn" style="padding: 4px 10px; font-size: 0.74rem;" type="button">Close Help</button>
+        </div>
+        <div class="help-grid">
+          <div class="help-item">
+            <div class="help-name">Dynamic Timing Column Colors</div>
+            <div class="help-desc">White = Race Leader · Amber = Inside 1.0s DRS attack range · Cyan "PIT" = Active pit lane stop · Purple = Fastest lap holder · Green = Standard interval/gap.</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">22-Car Grid / Pace &amp; Gap Graphs</div>
+            <div class="help-desc">Toggle between the full 22-car timing board and live Pace &amp; Gap trend charts for up to 4 selected drivers. Tap any driver row in the grid to add/remove them from the graphs.</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">Race Replay / OpenF1 Live</div>
+            <div class="help-desc">Switches the 22-car grid and trend graphs between the simulated GP loop and Free-tier OpenF1 telemetry (~27.05 req/min).</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">4-Tier Free Polling (8s / 30s / 5m / 20m)</div>
+            <div class="help-desc">T1 (8s): positions, intervals, race control (with automatic on-track position-gain detection). T2 (30s): laps &amp; pits (+ stint refresh on stop). T3 (5m): stints &amp; weather. T4 (20m + start): drivers, sessions &amp; meetings.</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">Dynamic Weather Color Alerts</div>
+            <div class="help-desc">Cards remain calm sky-blue when dry, shift to Intermediate green for damp/light rain, Wet blue for heavy rain, and Amber/Red for gusty/high winds or extreme track temps.</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">TV Stream Sync Delay (-5s to +5s)</div>
+            <div class="help-desc">Adjusts stream sync offset from 0s up to 120s so timing updates match your F1 TV broadcast.</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">Flag &amp; Pit Banner Controls</div>
+            <div class="help-desc">Test sticky track states (Green Flag, Safety Car, Red Flag) or trigger a transient Pit Stop banner. Live position gains from /v1/position also flash automatically under green flag conditions.</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">Screen Wake Lock</div>
+            <div class="help-desc">Tracks the Screen Wake Lock sentinel, automatically re-acquires when returning to the tab, or re-requests on tap.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ctrl-columns">
+        <!-- Column 1: Data Source & Timing Column -->
+        <div class="ctrl-box">
+          <div class="ctrl-group">
+            <span class="ctrl-label">Feed Source</span>
+            <div class="seg-grid-2">
+              <button class="ctrl-btn active" id="btnViewReplay" type="button">Race Replay</button>
+              <button class="ctrl-btn" id="btnViewOpenF1" type="button">OpenF1 Live</button>
+            </div>
+          </div>
+
+          <div class="ctrl-group">
+            <span class="ctrl-label">Timing Column</span>
+            <div class="seg-grid-2">
+              <button class="ctrl-btn active" id="btnColInt" type="button">Interval (INT)</button>
+              <button class="ctrl-btn" id="btnColGap" type="button">Gap to Leader</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Column 2: 4-Tier Free Polling & TV Stream Sync Delay -->
+        <div class="ctrl-box">
+          <div class="ctrl-group">
+            <div class="ctrl-label-row">
+              <span class="ctrl-label">4-Tier Free Polling (~27/min)</span>
+              <span class="ctrl-val" id="pollStateText">OFF</span>
+            </div>
+            <div class="seg-grid-2">
+              <button class="ctrl-btn" id="btnPollToggle" type="button">Auto-Poll: OFF</button>
+              <button class="ctrl-btn" id="btnSyncNow" type="button">Sync Now</button>
+            </div>
+            <div class="buffer-note" id="pollStatusNote">T1: 8s (Pos/Int/RC) · T2: 30s (Laps/Pit) · T3: 5m (Stints/Wx) · T4: 20m (Meta)</div>
+          </div>
+
+          <div class="ctrl-group">
+            <div class="ctrl-label-row">
+              <span class="ctrl-label">TV Stream Sync Delay</span>
+              <span class="ctrl-val" id="syncValText">0 SEC</span>
+            </div>
+            <input id="syncSlider" type="range" min="0" max="120" value="0" />
+            <div class="sync-grid-4">
+              <button class="ctrl-btn" data-sync="-10" type="button">-10s</button>
+              <button class="ctrl-btn" data-sync="-5" type="button">-5s</button>
+              <button class="ctrl-btn" data-sync="5" type="button">+5s</button>
+              <button class="ctrl-btn" data-sync="10" type="button">+10s</button>
+            </div>
+            <div class="buffer-note" id="bufferStatusText">Buffer: Live pass-through (59 frames in ring)</div>
+          </div>
+        </div>
+
+        <!-- Column 3: Brightness & Glow + Row Density & Flag/Pit Banners -->
+        <div class="ctrl-box">
+          <div class="ctrl-group">
+            <div class="ctrl-label-row">
+              <span class="ctrl-label">Brightness &amp; Glow</span>
+              <span class="ctrl-val" id="ledValText">85%</span>
+            </div>
+            <input id="ledSlider" type="range" min="10" max="100" value="85" />
+          </div>
+
+          <div class="ctrl-group">
+            <div class="ctrl-label-row">
+              <span class="ctrl-label">Row Density &amp; Banners</span>
+              <button class="ctrl-btn" id="densityCycleBtn" style="width: auto; padding: 4px 8px;" type="button">Spacing: Standard</button>
+            </div>
+            <div class="seg-grid-3">
+              <button class="ctrl-btn alert-green" id="alertGreenBtn" type="button">Green Flag</button>
+              <button class="ctrl-btn alert-amber" id="alertScBtn" type="button">Safety Car</button>
+              <button class="ctrl-btn alert-red" id="alertRedBtn" type="button">Red Flag</button>
+            </div>
+            <button class="ctrl-btn alert-cyan" id="alertPitBtn" type="button">Pit Stop</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer-bar">
+        <span id="footerSource">SOURCE: REPLAY</span>
+        <span id="footerPoll">TIERS: 8s / 30s / 5m / 20m OFF</span>
+        <span id="footerUpdate">LAST UPDATE: --:--:--</span>
+        <span id="footerLap">LAP: 58/71 (GREEN)</span>
+      </div>
+
+      <div class="wake-row">
+        <span class="wake-pill warn" id="wakePill" title="Tap to re-request Screen Wake Lock">Wake Lock: Checking...</span>
+        <span id="wakeDesc">Screen Wake Lock keeps your iPad display awake while visible in foreground.</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const backdrop = document.getElementById("controllerBackdrop");
+      const helpDrawer = document.getElementById("helpDrawer");
+      const helpBtn = document.getElementById("helpBtn");
+      const timingColLeft = document.getElementById("timingColLeft");
+      const timingColRight = document.getElementById("timingColRight");
+      const gridViewSection = document.getElementById("gridViewSection");
+      const graphsViewSection = document.getElementById("graphsViewSection");
+      const eventBanner = document.getElementById("eventBanner");
+      const eventBannerTitle = document.getElementById("eventBannerTitle");
+      const eventBannerDetail = document.getElementById("eventBannerDetail");
+
+      const ledSlider = document.getElementById("ledSlider");
+      const ledValText = document.getElementById("ledValText");
+      const syncSlider = document.getElementById("syncSlider");
+      const syncValText = document.getElementById("syncValText");
+      const bufferStatusText = document.getElementById("bufferStatusText");
+
+      const btnPollToggle = document.getElementById("btnPollToggle");
+      const pollStateText = document.getElementById("pollStateText");
+      const pollStatusNote = document.getElementById("pollStatusNote");
+      const topPollChip = document.getElementById("topPollChip");
+
+      // Option 1 Free-Tier 4-Tier Polling Intervals (~27.05 req/min total < 30 req/min limit)
+      const TIER1_MS = 8000;     // 8s:  position, intervals, race_control (22.50 req/min)
+      const TIER2_MS = 30000;    // 30s: laps, pit (4.00 req/min)
+      const TIER3_MS = 300000;   // 5m:  stints, weather (0.40 req/min)
+      const TIER4_MS = 1200000;  // 20m: drivers, sessions, meetings (0.15 req/min)
+      const STAGGER_MS = 320;    // Space calls by 320ms to stay well under 3 req/s burst cap
+      const BACKOFF_MS = 20000;  // Pause 20s automatically if HTTP 429 occurs
+
+      let tier1Timer = null;
+      let tier2Timer = null;
+      let tier3Timer = null;
+      let tier4Timer = null;
+      let pitStintRefreshTimer = null;
+      let autoPollEnabled = false;
+      let rateLimitUntil = 0;
+
+      let tier1InFlight = false;
+      let tier2InFlight = false;
+      let tier3InFlight = false;
+      let tier4InFlight = false;
+
+      // Wake Lock Sentinel State
+      let wakeLockSentinel = null;
+      let wakeLockRequestInFlight = false;
+
+      // Caches & State Maps
+      let driverCache = new Map();
+      let tyreCache = new Map();
+      let stintsCacheList = [];
+      let prevLivePositions = new Map(); // driver_number -> previous position for /v1/position gain detection
+      let activePitDrivers = new Map(); // driver_number -> expiry timestamp (ms)
+      let fastestLapDriverNum = null;
+      let sessionMetaTitle = "F1 PIT-WALL DISPLAY · FULL 22-CAR GRID";
+      let currentSessionKey = null;
+      let totalRaceLaps = 71;
+      let liveCurrentLap = 58;
+
+      // Event Banner Priority & Dedup Tracking
+      let stickyTrackState = { type: "green", title: "GREEN FLAG", detail: "TRACK CLEAR · NORMAL RACING" };
+      let transientBannerTimer = null;
+      let lastRaceControlKey = "";
+      let lastPitKey = "";
+
+      let activeView = "grid"; // "grid" | "graphs"
+      let graphGapMetric = "gap"; // "gap" | "int"
+      let selectedDriverNums = [1, 4, 16, 81]; // Default top 4 drivers
+      const driverPalette = ["#38bdf8", "#fb923c", "#f43f5e", "#4ade80"];
+      const tyreColors = { S: "#f87171", M: "#facc15", H: "#f8fafc", I: "#4ade80", W: "#38bdf8" };
+
+      // Time-series histories (keyed by driver_number)
+      let replayLapHistory = new Map();
+      let replayGapHistory = new Map();
+      let liveLapHistory = new Map();
+      let liveGapHistory = new Map();
+
+      let dataMode = "replay";
+      let timingCol = "int";
+      let syncSec = 0;
+      let lapNum = 58;
+      let densityIdx = 1;
+      const densities = [
+        { name: "Compact", pad: "5px 9px", gap: "3px" },
+        { name: "Standard", pad: "7px 11px", gap: "5px" },
+        { name: "Spacious", pad: "10px 13px", gap: "7px" }
+      ];
+
+      // Full 22-car grid (11 teams x 2 drivers)
+      let replayCars = [
+        { pos: 1, num: 1, code: "VER", team: "Red Bull Racing", gap: 0.0, intv: 0.0, tyre: "H", basePace: 78.42 },
+        { pos: 2, num: 4, code: "NOR", team: "McLaren", gap: 0.84, intv: 0.84, tyre: "M", basePace: 78.31 },
+        { pos: 3, num: 16, code: "LEC", team: "Ferrari", gap: 3.99, intv: 3.15, tyre: "H", basePace: 78.64 },
+        { pos: 4, num: 81, code: "PIA", team: "McLaren", gap: 5.88, intv: 1.89, tyre: "M", basePace: 78.55 },
+        { pos: 5, num: 44, code: "HAM", team: "Ferrari", gap: 6.79, intv: 0.91, tyre: "M", basePace: 78.72 },
+        { pos: 6, num: 63, code: "RUS", team: "Mercedes", gap: 8.37, intv: 1.58, tyre: "H", basePace: 78.80 },
+        { pos: 7, num: 12, code: "ANT", team: "Mercedes", gap: 9.81, intv: 1.44, tyre: "M", basePace: 78.76 },
+        { pos: 8, num: 55, code: "SAI", team: "Williams", gap: 11.74, intv: 1.93, tyre: "H", basePace: 79.05 },
+        { pos: 9, num: 14, code: "ALO", team: "Aston Martin", gap: 13.62, intv: 1.88, tyre: "H", basePace: 79.12 },
+        { pos: 10, num: 10, code: "GAS", team: "Alpine", gap: 15.29, intv: 1.67, tyre: "M", basePace: 79.24 },
+        { pos: 11, num: 22, code: "TSU", team: "Red Bull Racing", gap: 16.54, intv: 1.25, tyre: "H", basePace: 79.28 },
+        { pos: 12, num: 23, code: "ALB", team: "Williams", gap: 18.09, intv: 1.55, tyre: "H", basePace: 79.35 },
+        { pos: 13, num: 18, code: "STR", team: "Aston Martin", gap: 19.87, intv: 1.78, tyre: "M", basePace: 79.48 },
+        { pos: 14, num: 27, code: "HUL", team: "Audi", gap: 21.59, intv: 1.72, tyre: "H", basePace: 79.55 },
+        { pos: 15, num: 30, code: "LAW", team: "Racing Bulls", gap: 22.54, intv: 0.95, tyre: "M", basePace: 79.61 },
+        { pos: 16, num: 6, code: "HAD", team: "Racing Bulls", gap: 24.10, intv: 1.56, tyre: "M", basePace: 79.67 },
+        { pos: 17, num: 31, code: "OCO", team: "Haas F1 Team", gap: 25.83, intv: 1.73, tyre: "H", basePace: 79.80 },
+        { pos: 18, num: 87, code: "BEA", team: "Haas F1 Team", gap: 27.29, intv: 1.46, tyre: "S", basePace: 79.42 },
+        { pos: 19, num: 7, code: "DOO", team: "Alpine", gap: 29.21, intv: 1.92, tyre: "H", basePace: 79.92 },
+        { pos: 20, num: 5, code: "BOR", team: "Audi", gap: 31.07, intv: 1.86, tyre: "M", basePace: 80.01 },
+        { pos: 21, num: 77, code: "BOT", team: "Cadillac", gap: 33.33, intv: 2.26, tyre: "H", basePace: 80.18 },
+        { pos: 22, num: 11, code: "PER", team: "Cadillac", gap: 35.24, intv: 1.91, tyre: "H", basePace: 80.24 }
+      ];
+
+      let liveCars = null;
+
+      function sleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      function isRateLimited() {
+        return Date.now() < rateLimitUntil;
+      }
+
+      function triggerRateLimitBackoff() {
+        rateLimitUntil = Date.now() + BACKOFF_MS;
+        topPollChip.textContent = "429 BACKOFF 20s";
+        topPollChip.classList.remove("live-active");
+        topPollChip.classList.add("backoff-active");
+        pollStatusNote.textContent = "HTTP 429 rate limit hit — pausing OpenF1 calls for 20s...";
+        setTimeout(() => {
+          if (autoPollEnabled && !isRateLimited()) {
+            topPollChip.classList.remove("backoff-active");
+            topPollChip.classList.add("live-active");
+            topPollChip.textContent = "POLL 8s/30s/5m/20m: LIVE";
+          }
+        }, BACKOFF_MS + 150);
+      }
+
+      async function safeOpenF1Fetch(url) {
+        if (isRateLimited()) return null;
+        try {
+          const res = await fetch(url, { cache: "no-store" });
+          if (res.status === 429) {
+            triggerRateLimitBackoff();
+            return null;
+          }
+          if (!res.ok) return null;
+          return await res.json();
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function markDriverInPit(driverNum, durationMs) {
+        const num = Number(driverNum);
+        if (Number.isNaN(num)) return;
+        activePitDrivers.set(num, Date.now() + (durationMs || 18000));
+        renderTimingTower();
+      }
+
+      function isDriverInPit(driverNum) {
+        const num = Number(driverNum);
+        const exp = activePitDrivers.get(num);
+        if (!exp) return false;
+        if (Date.now() > exp) {
+          activePitDrivers.delete(num);
+          return false;
+        }
+        return true;
+      }
+
+      // Seed 14 laps of realistic replay pace & gap trend history
+      function initReplayHistories() {
+        replayLapHistory.clear();
+        replayGapHistory.clear();
+        const startLap = lapNum - 13;
+        replayCars.forEach((car) => {
+          const laps = [];
+          const gaps = [];
+          let curGap = Math.max(0, car.gap + (car.pos === 1 ? 0 : 1.1));
+          let curInt = car.intv;
+          for (let i = 0; i < 14; i++) {
+            const lp = startLap + i;
+            const stintAge = i + 4;
+            const degPenalty = car.tyre === "S" ? stintAge * 0.045 : (car.tyre === "M" ? stintAge * 0.025 : stintAge * 0.012);
+            const jitter = (Math.sin(lp * 1.3 + car.num) * 0.14);
+            const dur = Number((car.basePace + degPenalty + jitter).toFixed(3));
+            laps.push({ lap: lp, duration: dur, tyre: car.tyre });
+
+            if (car.pos > 1) {
+              curGap = Math.max(0.2, Number((curGap - 0.08 + Math.cos(lp * 0.9 + car.num) * 0.12).toFixed(2)));
+              curInt = Math.max(0.25, Number((curInt + Math.sin(lp * 1.1 + car.num) * 0.10).toFixed(2)));
+            } else {
+              curGap = 0;
+              curInt = 0;
+            }
+            gaps.push({ lap: lp, gap: curGap, intv: curInt });
+          }
+          gaps[gaps.length - 1] = { lap: lapNum, gap: car.gap, intv: car.intv };
+          replayLapHistory.set(car.num, laps);
+          replayGapHistory.set(car.num, gaps);
+        });
+      }
+
+      function setCardWeatherState(cardEl, stateClass) {
+        if (!cardEl) return;
+        cardEl.classList.remove("wx-dry", "wx-damp", "wx-wet", "wx-amber", "wx-danger", "wx-cold");
+        cardEl.classList.add(stateClass);
+      }
+
+      function applyWeatherTelemetry(wx) {
+        const cardTrack = document.getElementById("cardTrack");
+        const cardAir = document.getElementById("cardAir");
+        const cardHum = document.getElementById("cardHum");
+        const cardWind = document.getElementById("cardWind");
+
+        const rainfall = Number(wx.rainfall || 0);
+        const windMs = typeof wx.wind_speed === "number" ? wx.wind_speed : null;
+        const windKmh = windMs != null ? windMs * 3.6 : null;
+        const trackTemp = typeof wx.track_temperature === "number" ? wx.track_temperature : null;
+        const airTemp = typeof wx.air_temperature === "number" ? wx.air_temperature : null;
+        const humidity = typeof wx.humidity === "number" ? wx.humidity : null;
+        const pressure = typeof wx.pressure === "number" ? wx.pressure : null;
+
+        if (trackTemp != null) {
+          document.getElementById("wTrack").textContent = trackTemp.toFixed(1) + " °C";
+          if (rainfall > 0) {
+            setCardWeatherState(cardTrack, rainfall >= 2 ? "wx-wet" : "wx-damp");
+            document.getElementById("wTrackSub").textContent = rainfall >= 2 ? "Standing water · Low grip" : "Damp surface · Inter grip";
+          } else if (trackTemp >= 42) {
+            setCardWeatherState(cardTrack, "wx-amber");
+            document.getElementById("wTrackSub").textContent = "High thermal deg · Hot track";
+          } else if (trackTemp <= 22) {
+            setCardWeatherState(cardTrack, "wx-cold");
+            document.getElementById("wTrackSub").textContent = "Cool surface · Tyre warm-up";
+          } else {
+            setCardWeatherState(cardTrack, "wx-dry");
+            document.getElementById("wTrackSub").textContent = "Surface dry · High grip";
+          }
+        }
+
+        if (airTemp != null) {
+          document.getElementById("wAir").textContent = airTemp.toFixed(1) + " °C";
+          if (airTemp >= 33) {
+            setCardWeatherState(cardAir, "wx-amber");
+            document.getElementById("wAirSub").textContent = "High ambient · Cooling load";
+          } else if (airTemp <= 14) {
+            setCardWeatherState(cardAir, "wx-cold");
+            document.getElementById("wAirSub").textContent = "Cold ambient air";
+          } else {
+            setCardWeatherState(cardAir, "wx-dry");
+            document.getElementById("wAirSub").textContent = "Ambient pit-lane sensor";
+          }
+        }
+
+        if (humidity != null && pressure != null) {
+          document.getElementById("wHum").textContent = Math.round(humidity) + "% · " + Math.round(pressure) + " hPa";
+          if (rainfall >= 2) {
+            setCardWeatherState(cardHum, "wx-wet");
+            document.getElementById("wHumSub").textContent = "Saturated · Heavy rain";
+          } else if (rainfall > 0 || humidity >= 82) {
+            setCardWeatherState(cardHum, "wx-damp");
+            document.getElementById("wHumSub").textContent = rainfall > 0 ? "Rain active · High moisture" : "High humidity · Rain risk";
+          } else {
+            setCardWeatherState(cardHum, "wx-dry");
+            document.getElementById("wHumSub").textContent = "Atmospheric telemetry";
+          }
+        }
+
+        if (windKmh != null) {
+          const isHeavyRain = rainfall >= 2;
+          const isDampRain = rainfall > 0 && rainfall < 2;
+          const isHighWind = windKmh > 32;
+          const isGustyWind = windKmh >= 18;
+
+          const conditionTag = isHeavyRain ? "HEAVY WET" : (isDampRain ? "DAMP / WET" : "DRY");
+          document.getElementById("wWind").textContent = windKmh.toFixed(1) + " km/h · " + conditionTag;
+
+          if (isHeavyRain) {
+            setCardWeatherState(cardWind, "wx-wet");
+            document.getElementById("wWindSub").textContent = isHighWind
+              ? "Full Wet + High wind warning"
+              : "Full Wet tyres · Standing water";
+          } else if (isHighWind) {
+            setCardWeatherState(cardWind, "wx-danger");
+            document.getElementById("wWindSub").textContent = isDampRain
+              ? "High wind warning + Damp track"
+              : "High crosswind warning";
+          } else if (isDampRain) {
+            setCardWeatherState(cardWind, "wx-damp");
+            document.getElementById("wWindSub").textContent = isGustyWind
+              ? "Inter conditions · Gusty wind"
+              : "Rainfall detected · Inter tyres";
+          } else if (isGustyWind) {
+            setCardWeatherState(cardWind, "wx-amber");
+            document.getElementById("wWindSub").textContent = "Gusty crosswind advisory";
+          } else {
+            setCardWeatherState(cardWind, "wx-dry");
+            document.getElementById("wWindSub").textContent = "Track status: GREEN";
+          }
+        }
+      }
+
+      function updateWakeUI(state, label, detail) {
+        const pill = document.getElementById("wakePill");
+        const desc = document.getElementById("wakeDesc");
+        pill.classList.remove("warn", "off");
+        if (state === "warn") pill.classList.add("warn");
+        if (state === "off") pill.classList.add("off");
+        pill.textContent = label;
+        if (detail) desc.textContent = detail;
+      }
+
+      async function requestScreenWakeLock() {
+        if (wakeLockRequestInFlight) return;
+        if (!("wakeLock" in navigator) || !window.isSecureContext) {
+          updateWakeUI("off", "Wake Lock: Unsupported", "Requires HTTPS and a browser supporting the Screen Wake Lock API.");
+          return;
+        }
+        if (document.visibilityState !== "visible") {
+          updateWakeUI("warn", "Wake Lock: Paused (Hidden)", "Will automatically re-activate when this tab returns to foreground.");
+          return;
+        }
+        if (wakeLockSentinel && !wakeLockSentinel.released) {
+          updateWakeUI("ok", "Wake Lock: Active", "Screen Wake Lock active — iPad display will stay awake in foreground.");
+          return;
+        }
+
+        wakeLockRequestInFlight = true;
+        try {
+          const sentinel = await navigator.wakeLock.request("screen");
+          wakeLockSentinel = sentinel;
+          sentinel.addEventListener("release", () => {
+            if (wakeLockSentinel === sentinel) {
+              wakeLockSentinel = null;
+            }
+            if (document.visibilityState === "visible") {
+              updateWakeUI("warn", "Wake Lock: Released (Tap)", "System released Wake Lock — tap pill or screen to re-engage.");
+            } else {
+              updateWakeUI("warn", "Wake Lock: Paused (Hidden)", "Paused while backgrounded — resumes automatically on return.");
+            }
+          });
+          updateWakeUI("ok", "Wake Lock: Active", "Screen Wake Lock active — iPad display will stay awake in foreground.");
+        } catch (err) {
+          wakeLockSentinel = null;
+          const errName = (err && err.name) ? err.name : "Blocked";
+          updateWakeUI("off", "Wake Lock: " + errName, "Blocked by Low Power Mode or iOS settings — tap pill after disabling Low Power Mode.");
+        } finally {
+          wakeLockRequestInFlight = false;
+        }
+      }
+
+      function applyBrightness(val) {
+        const pct = Math.max(10, Math.min(100, Number(val) || 85));
+        const ratio = pct / 100;
+        root.style.setProperty("--led-level", ratio.toFixed(3));
+        ledSlider.value = String(pct);
+        ledValText.textContent = pct + "%";
+      }
+
+      function applySync(val) {
+        syncSec = Math.max(0, Math.min(120, Number(val) || 0));
+        syncSlider.value = String(syncSec);
+        syncValText.textContent = (syncSec > 0 ? "+" + syncSec : String(syncSec)) + " SEC";
+        document.getElementById("topSyncChip").textContent = "SYNC " + (syncSec > 0 ? "+" + syncSec : syncSec) + "s";
+        bufferStatusText.textContent = syncSec === 0
+          ? "Buffer: Live pass-through (59 frames in ring)"
+          : "Buffer: Holding " + Math.abs(syncSec) + "s offset (59 frames in ring)";
+      }
+
+      function toggleHelp(forceState) {
+        const shouldOpen = typeof forceState === "boolean" ? forceState : helpDrawer.classList.contains("hidden");
+        helpDrawer.classList.toggle("hidden", !shouldOpen);
+        helpBtn.classList.toggle("active", shouldOpen);
+        helpBtn.setAttribute("aria-expanded", String(shouldOpen));
+      }
+
+      function mapCompoundCode(compoundStr) {
+        if (!compoundStr) return "M";
+        const up = String(compoundStr).toUpperCase();
+        if (up.startsWith("SOFT")) return "S";
+        if (up.startsWith("MED")) return "M";
+        if (up.startsWith("HARD")) return "H";
+        if (up.startsWith("INT")) return "I";
+        if (up.startsWith("WET")) return "W";
+        return up.charAt(0) || "M";
+      }
+
+      function toggleDriverSelection(num) {
+        const idx = selectedDriverNums.indexOf(num);
+        if (idx >= 0) {
+          if (selectedDriverNums.length > 1) {
+            selectedDriverNums.splice(idx, 1);
+          }
+        } else {
+          if (selectedDriverNums.length >= 4) {
+            selectedDriverNums.shift();
+          }
+          selectedDriverNums.push(num);
+        }
+        renderDriverSelectorBar();
+        if (activeView === "graphs") renderCharts();
+      }
+
+      function buildCarRow(car) {
+        const inPit = isDriverInPit(car.num);
+        const isFastest = (dataMode === "openf1" && fastestLapDriverNum != null && car.num === fastestLapDriverNum);
+
+        let metricStr = "LEADER";
+        let metricClass = "drv-interval";
+
+        if (inPit) {
+          metricStr = "PIT";
+          metricClass += " int-pit";
+        } else if (car.pos === 1) {
+          metricStr = "LEADER";
+          metricClass += " int-leader";
+        } else {
+          const raw = timingCol === "int" ? car.intv : car.gap;
+          if (typeof raw === "number") {
+            metricStr = "+" + raw.toFixed(2) + "s";
+            if (typeof car.intv === "number" && car.intv > 0 && car.intv <= 1.0) {
+              metricClass += " int-drs";
+            }
+          } else if (raw && raw !== "--") {
+            metricStr = String(raw);
+          } else {
+            metricStr = "--";
+            metricClass += " int-stale";
+          }
+        }
+
+        const tyreCode = (dataMode === "openf1" && tyreCache.has(car.num))
+          ? tyreCache.get(car.num)
+          : (car.tyre || "M");
+
+        const row = document.createElement("div");
+        row.className = "timing-row" + (isFastest ? " fastest-lap" : "") + (inPit ? " in-pit-row" : "");
+        row.title = "Tap to toggle " + car.code + " in Pace & Gap graphs";
+        row.innerHTML =
+          '<span class="pos-num">P' + car.pos + '</span>' +
+          '<span class="drv-code">' + car.code + '</span>' +
+          '<span class="drv-team">' + car.team + '</span>' +
+          '<span class="' + metricClass + '">' + metricStr + '</span>' +
+          '<span class="tyre-pill tyre-' + tyreCode + '">' + tyreCode + '</span>';
+        row.addEventListener("click", () => {
+          toggleDriverSelection(car.num);
+          setActiveView("graphs");
+        });
+        return row;
+      }
+
+      function renderTimingTower() {
+        const list = (dataMode === "openf1" && liveCars) ? liveCars : replayCars;
+        const all22 = list.slice(0, 22);
+        const left11 = all22.slice(0, 11);
+        const right11 = all22.slice(11, 22);
+
+        timingColLeft.innerHTML = "";
+        timingColRight.innerHTML = "";
+
+        left11.forEach((car) => timingColLeft.appendChild(buildCarRow(car)));
+        right11.forEach((car) => timingColRight.appendChild(buildCarRow(car)));
+      }
+
+      function renderDriverSelectorBar() {
+        const container = document.getElementById("driverChipGroup");
+        const list = (dataMode === "openf1" && liveCars) ? liveCars : replayCars;
+        const topCandidates = list.slice(0, 10);
+
+        const candidateNums = new Set(topCandidates.map((c) => c.num));
+        selectedDriverNums.forEach((num) => {
+          if (!candidateNums.has(num)) {
+            const found = list.find((c) => c.num === num);
+            if (found) topCandidates.push(found);
+          }
+        });
+
+        container.innerHTML = '<span class="sel-label">Focus Drivers (Max 4):</span>';
+        topCandidates.forEach((car) => {
+          const selIdx = selectedDriverNums.indexOf(car.num);
+          const isSelected = selIdx >= 0;
+          const color = isSelected ? driverPalette[selIdx % driverPalette.length] : "#64748b";
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "drv-toggle-chip" + (isSelected ? " selected" : "");
+          btn.style.setProperty("--chip-color", color);
+          btn.innerHTML = '<span class="drv-swatch"></span>P' + car.pos + " " + car.code;
+          btn.addEventListener("click", () => toggleDriverSelection(car.num));
+          container.appendChild(btn);
+        });
+      }
+
+      function formatLapSeconds(sec) {
+        if (typeof sec !== "number" || !Number.isFinite(sec)) return "--";
+        const mins = Math.floor(sec / 60);
+        const rem = (sec % 60).toFixed(2).padStart(5, "0");
+        return mins > 0 ? (mins + ":" + rem) : (sec.toFixed(2) + "s");
+      }
+
+      function drawLineChart(canvasId, seriesList, options) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width < 20 || rect.height < 20) return;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+        const ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+
+        const W = rect.width;
+        const H = rect.height;
+        ctx.clearRect(0, 0, W, H);
+
+        const padL = options.padLeft || 50;
+        const padR = 14;
+        const padT = 12;
+        const padB = 22;
+        const plotW = Math.max(10, W - padL - padR);
+        const plotH = Math.max(10, H - padT - padB);
+
+        let allX = [];
+        let allY = [];
+        seriesList.forEach((s) => {
+          s.points.forEach((pt) => {
+            allX.push(pt.x);
+            allY.push(pt.y);
+          });
+        });
+
+        if (allX.length === 0 || allY.length === 0) {
+          ctx.fillStyle = "#9ca3af";
+          ctx.font = "600 12px -apple-system, BlinkMacSystemFont, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("Waiting for multi-lap telemetry points...", W / 2, H / 2);
+          return;
+        }
+
+        let minX = Math.min(...allX);
+        let maxX = Math.max(...allX);
+        if (minX === maxX) { minX -= 1; maxX += 1; }
+
+        let minY = Math.min(...allY);
+        let maxY = Math.max(...allY);
+        if (typeof options.forceMinY === "number") minY = Math.min(minY, options.forceMinY);
+        if (minY === maxY) { minY -= 0.5; maxY += 0.5; }
+        const ySpan = maxY - minY;
+        minY = Math.max(options.clampZero ? 0 : -Infinity, minY - ySpan * 0.12);
+        maxY = maxY + ySpan * 0.12;
+
+        const xToPx = (x) => padL + ((x - minX) / (maxX - minX)) * plotW;
+        const yToPx = (y) => {
+          const norm = (y - minY) / (maxY - minY);
+          return options.invertY
+            ? padT + norm * plotH
+            : padT + (1 - norm) * plotH;
+        };
+
+        const yTicks = 4;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+        ctx.lineWidth = 1;
+        ctx.fillStyle = "#9ca3af";
+        ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+
+        for (let i = 0; i <= yTicks; i++) {
+          const val = minY + ((maxY - minY) * i) / yTicks;
+          const py = yToPx(val);
+          ctx.beginPath();
+          ctx.moveTo(padL, py);
+          ctx.lineTo(W - padR, py);
+          ctx.stroke();
+          ctx.fillText(options.formatY(val), padL - 6, py);
+        }
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        const xStep = Math.max(1, Math.ceil((maxX - minX) / 6));
+        for (let lx = Math.ceil(minX); lx <= Math.floor(maxX); lx += xStep) {
+          const px = xToPx(lx);
+          ctx.fillText("L" + lx, px, H - padB + 6);
+        }
+
+        if (typeof options.drsThresholdY === "number" && options.drsThresholdY >= minY && options.drsThresholdY <= maxY) {
+          const drsY = yToPx(options.drsThresholdY);
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = "rgba(74, 222, 128, 0.45)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(padL, drsY);
+          ctx.lineTo(W - padR, drsY);
+          ctx.stroke();
+          ctx.fillStyle = "#4ade80";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "bottom";
+          ctx.fillText("DRS 1.0s", padL + 4, drsY - 2);
+          ctx.restore();
+        }
+
+        seriesList.forEach((s) => {
+          if (!s.points.length) return;
+          ctx.save();
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 2.2;
+          ctx.lineJoin = "round";
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          s.points.forEach((pt, idx) => {
+            const px = xToPx(pt.x);
+            const py = yToPx(pt.y);
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+
+          s.points.forEach((pt) => {
+            const px = xToPx(pt.x);
+            const py = yToPx(pt.y);
+            ctx.beginPath();
+            ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = (options.colorPointsByTyre && pt.tyre && tyreColors[pt.tyre])
+              ? tyreColors[pt.tyre]
+              : s.color;
+            ctx.fill();
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = "#050608";
+            ctx.stroke();
+          });
+          ctx.restore();
+        });
+      }
+
+      function renderCharts() {
+        const list = (dataMode === "openf1" && liveCars) ? liveCars : replayCars;
+        const lapSource = dataMode === "openf1" ? liveLapHistory : replayLapHistory;
+        const gapSource = dataMode === "openf1" ? liveGapHistory : replayGapHistory;
+
+        const paceSeries = [];
+        const gapSeries = [];
+        const paceLegend = document.getElementById("paceLegend");
+        const gapLegend = document.getElementById("gapLegend");
+        paceLegend.innerHTML = "";
+        gapLegend.innerHTML = "";
+
+        selectedDriverNums.forEach((num, idx) => {
+          const car = list.find((c) => c.num === num);
+          const code = car ? car.code : driverCodeByNum(num);
+          const color = driverPalette[idx % driverPalette.length];
+
+          const lPts = (lapSource.get(num) || []).slice(-16).map((d) => ({
+            x: d.lap,
+            y: d.duration,
+            tyre: d.tyre
+          }));
+          paceSeries.push({ code, color, points: lPts });
+
+          const gPts = (gapSource.get(num) || []).slice(-16).map((d) => ({
+            x: d.lap,
+            y: graphGapMetric === "int" ? d.intv : d.gap
+          }));
+          gapSeries.push({ code, color, points: gPts });
+
+          const lastLapStr = lPts.length ? formatLapSeconds(lPts[lPts.length - 1].y) : "--";
+          const lastGapStr = gPts.length ? ("+" + gPts[gPts.length - 1].y.toFixed(2) + "s") : "--";
+
+          paceLegend.innerHTML += '<span class="legend-item"><span class="legend-dot" style="background:' + color + '"></span>' + code + " (" + lastLapStr + ")</span>";
+          gapLegend.innerHTML += '<span class="legend-item"><span class="legend-dot" style="background:' + color + '"></span>' + code + " (" + lastGapStr + ")</span>";
+        });
+
+        drawLineChart("paceCanvas", paceSeries, {
+          padLeft: 56,
+          invertY: true,
+          colorPointsByTyre: true,
+          formatY: (v) => formatLapSeconds(v)
+        });
+
+        drawLineChart("gapCanvas", gapSeries, {
+          padLeft: 46,
+          invertY: true,
+          clampZero: true,
+          forceMinY: 0,
+          drsThresholdY: graphGapMetric === "int" ? 1.0 : null,
+          formatY: (v) => "+" + v.toFixed(1) + "s"
+        });
+      }
+
+      function setActiveView(view) {
+        activeView = view;
+        const isGraphs = view === "graphs";
+        gridViewSection.classList.toggle("hidden", isGraphs);
+        graphsViewSection.classList.toggle("hidden", !isGraphs);
+        document.getElementById("btnViewGrid").classList.toggle("active-tab", !isGraphs);
+        document.getElementById("btnViewGraphs").classList.toggle("active-tab", isGraphs);
+        if (isGraphs) {
+          renderDriverSelectorBar();
+          requestAnimationFrame(() => renderCharts());
+        }
+      }
+
+      function applyBannerVisual(type, title, detail) {
+        eventBanner.classList.remove("alert-sc", "alert-red", "alert-pit");
+        if (type === "sc") eventBanner.classList.add("alert-sc");
+        if (type === "red") eventBanner.classList.add("alert-red");
+        if (type === "pit") eventBanner.classList.add("alert-pit");
+        eventBannerTitle.textContent = title;
+        eventBannerDetail.textContent = detail;
+      }
+
+      function setStickyBanner(type, title, detail) {
+        stickyTrackState = { type, title, detail };
+        if (!transientBannerTimer) {
+          applyBannerVisual(type, title, detail);
+        }
+      }
+
+      function triggerTransientBanner(type, title, detail, durationMs) {
+        if (transientBannerTimer) {
+          clearTimeout(transientBannerTimer);
+          transientBannerTimer = null;
+        }
+        applyBannerVisual(type, title, detail);
+        transientBannerTimer = setTimeout(() => {
+          transientBannerTimer = null;
+          applyBannerVisual(stickyTrackState.type, stickyTrackState.title, stickyTrackState.detail);
+        }, durationMs);
+      }
+
+      function updateTimestamps() {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8);
+        const displayLap = dataMode === "openf1" ? liveCurrentLap : lapNum;
+        const flagLabel = stickyTrackState.type === "sc" ? "SC/VSC" : (stickyTrackState.type === "red" ? "RED" : "GREEN");
+
+        const lapDenom = dataMode === "openf1" ? totalRaceLaps : 71;
+        document.getElementById("lapBannerVal").textContent = displayLap + "/" + lapDenom;
+        document.getElementById("footerUpdate").textContent = "LAST UPDATE: " + ts;
+        document.getElementById("footerSource").textContent = "SOURCE: " + dataMode.toUpperCase();
+        document.getElementById("footerPoll").textContent = "TIERS: 8s / 30s / 5m / 20m " + (autoPollEnabled ? "ON" : "OFF");
+        document.getElementById("footerLap").textContent = "LAP: " + displayLap + "/" + lapDenom + " (" + flagLabel + ")";
+        document.getElementById("topSourceChip").textContent =
+          (dataMode === "openf1" ? "OPENF1 LIVE" : "REPLAY");
+      }
+
+      function setSourceButtons() {
+        document.getElementById("btnViewReplay").classList.toggle("active", dataMode === "replay");
+        document.getElementById("btnViewOpenF1").classList.toggle("active", dataMode === "openf1");
+      }
+
+      function driverCodeByNum(num) {
+        const d = driverCache.get(Number(num));
+        return (d && d.name_acronym) ? d.name_acronym : ("#" + num);
+      }
+
+      // Helper: Fetch only /v1/stints (called in Tier 3 every 5m + triggered after pit stop)
+      async function fetchStintsOnly() {
+        const stints = await safeOpenF1Fetch("https://api.openf1.org/v1/stints?session_key=latest");
+        if (Array.isArray(stints) && stints.length) {
+          stintsCacheList = stints;
+          const latestStintByDriver = new Map();
+          stints.forEach((st) => {
+            const num = Number(st.driver_number);
+            const prev = latestStintByDriver.get(num);
+            if (!prev || Number(st.stint_number) >= Number(prev.stint_number)) {
+              latestStintByDriver.set(num, st);
+            }
+          });
+          const nextTyres = new Map();
+          latestStintByDriver.forEach((st, num) => {
+            nextTyres.set(num, mapCompoundCode(st.compound));
+          });
+          tyreCache = nextTyres;
+          renderTimingTower();
+        }
+      }
+
+      // TIER 4 (Once on connect + every 20m / 1200s): /v1/drivers, /v1/sessions, /v1/meetings (~0.15 req/min)
+      async function pollTier4Metadata() {
+        if (tier4InFlight || isRateLimited()) return;
+        tier4InFlight = true;
+        try {
+          const drivers = await safeOpenF1Fetch("https://api.openf1.org/v1/drivers?session_key=latest");
+          if (Array.isArray(drivers) && drivers.length) {
+            const nextMap = new Map();
+            drivers.forEach((d) => nextMap.set(Number(d.driver_number), d));
+            driverCache = nextMap;
+          }
+
+          await sleep(STAGGER_MS);
+          const meetings = await safeOpenF1Fetch("https://api.openf1.org/v1/meetings?meeting_key=latest");
+          let meetingName = "";
+          if (Array.isArray(meetings) && meetings.length) {
+            const m = meetings[meetings.length - 1];
+            if (m && (m.meeting_name || m.country_name)) {
+              meetingName = (m.meeting_name || m.country_name).toUpperCase();
+            }
+          }
+
+          await sleep(STAGGER_MS);
+          const sessions = await safeOpenF1Fetch("https://api.openf1.org/v1/sessions?session_key=latest");
+          if (Array.isArray(sessions) && sessions.length) {
+            const s = sessions[sessions.length - 1];
+            if (s) {
+              if (s.session_key != null) {
+                if (currentSessionKey !== s.session_key) {
+                  prevLivePositions.clear();
+                }
+                currentSessionKey = s.session_key;
+              }
+              const sesName = (s.session_name || "SESSION").toUpperCase();
+              const circuit = (s.circuit_short_name || "").toUpperCase();
+              const titlePrefix = meetingName || circuit || "F1 LIVE";
+              sessionMetaTitle = titlePrefix + " · " + sesName;
+              document.getElementById("pitHeaderTitle").textContent = sessionMetaTitle;
+              if (dataMode === "openf1") {
+                document.getElementById("modalModeSubtitle").textContent = "Live: " + sessionMetaTitle + " (Free Tier ~27/min)";
+              }
+            }
+          }
+        } finally {
+          tier4InFlight = false;
+        }
+      }
+
+      // TIER 3 (Every 5m / 300s + pit-stop trigger for stints): /v1/stints, /v1/weather (~0.40 req/min)
+      async function pollTier3SlowTelemetry() {
+        if (tier3InFlight || isRateLimited()) return;
+        tier3InFlight = true;
+        try {
+          await fetchStintsOnly();
+          await sleep(STAGGER_MS);
+          const wData = await safeOpenF1Fetch("https://api.openf1.org/v1/weather?session_key=latest");
+          const latestW = Array.isArray(wData) && wData.length ? wData[wData.length - 1] : null;
+          if (latestW) {
+            applyWeatherTelemetry(latestW);
+          }
+        } finally {
+          tier3InFlight = false;
+        }
+        if (activeView === "graphs") renderCharts();
+        updateTimestamps();
+      }
+
+      // TIER 2 (Every 30s): /v1/laps, /v1/pit (~4.00 req/min)
+      async function pollTier2LapsAndPits() {
+        if (tier2InFlight || isRateLimited()) return;
+        tier2InFlight = true;
+        try {
+          const laps = await safeOpenF1Fetch("https://api.openf1.org/v1/laps?session_key=latest");
+          if (Array.isArray(laps) && laps.length) {
+            let maxLap = liveCurrentLap;
+            let bestLapDur = Infinity;
+            let bestDrv = null;
+
+            const validDurs = laps
+              .filter((lp) => typeof lp.lap_duration === "number" && lp.lap_duration > 40 && lp.lap_duration < 200 && !lp.is_pit_out_lap)
+              .map((lp) => lp.lap_duration)
+              .sort((a, b) => a - b);
+            const medianDur = validDurs.length ? validDurs[Math.floor(validDurs.length / 2)] : 90;
+
+            const groupedLaps = new Map();
+            laps.forEach((lp) => {
+              const dNum = Number(lp.driver_number);
+              const lNum = Number(lp.lap_number);
+              if (!Number.isNaN(lNum) && lNum > maxLap) maxLap = lNum;
+
+              if (typeof lp.lap_duration === "number" && lp.lap_duration > 0 && lp.lap_duration < bestLapDur && !lp.is_pit_out_lap) {
+                bestLapDur = lp.lap_duration;
+                bestDrv = dNum;
+              }
+
+              if (typeof lp.lap_duration === "number" && lp.lap_duration > 40 && lp.lap_duration <= medianDur * 1.12 && !lp.is_pit_out_lap) {
+                let tyreForLap = tyreCache.get(dNum) || "M";
+                if (stintsCacheList.length) {
+                  const matchStint = stintsCacheList.find((st) =>
+                    Number(st.driver_number) === dNum &&
+                    lNum >= Number(st.lap_start || 1) &&
+                    (st.lap_end == null || lNum <= Number(st.lap_end))
+                  );
+                  if (matchStint) tyreForLap = mapCompoundCode(matchStint.compound);
+                }
+                if (!groupedLaps.has(dNum)) groupedLaps.set(dNum, []);
+                groupedLaps.get(dNum).push({ lap: lNum, duration: lp.lap_duration, tyre: tyreForLap });
+              }
+            });
+
+            groupedLaps.forEach((arr, dNum) => {
+              arr.sort((a, b) => a.lap - b.lap);
+              liveLapHistory.set(dNum, arr.slice(-20));
+            });
+
+            liveCurrentLap = maxLap;
+            if (bestDrv != null) fastestLapDriverNum = bestDrv;
+          }
+
+          await sleep(STAGGER_MS);
+          const pits = await safeOpenF1Fetch("https://api.openf1.org/v1/pit?session_key=latest");
+          const latestPit = Array.isArray(pits) && pits.length ? pits[pits.length - 1] : null;
+          if (latestPit) {
+            const pitKey = (latestPit.date || "") + "|" + latestPit.driver_number + "|" + latestPit.lap_number;
+            if (lastPitKey && pitKey !== lastPitKey) {
+              const drvNum = Number(latestPit.driver_number);
+              const code = driverCodeByNum(drvNum);
+              const stopSec = typeof latestPit.stop_duration === "number"
+                ? latestPit.stop_duration.toFixed(1) + "s STOP"
+                : (typeof latestPit.lane_duration === "number" ? latestPit.lane_duration.toFixed(1) + "s LANE" : "IN PIT LANE");
+              markDriverInPit(drvNum, 18000);
+              triggerTransientBanner("pit", "PIT STOP", code + " BOX · " + stopSec, 6000);
+
+              // Event-driven stint refresh 6s after pit stop so new tyre compound updates immediately
+              if (pitStintRefreshTimer) clearTimeout(pitStintRefreshTimer);
+              pitStintRefreshTimer = setTimeout(() => {
+                pitStintRefreshTimer = null;
+                if (autoPollEnabled && !isRateLimited()) fetchStintsOnly();
+              }, 6000);
+            }
+            lastPitKey = pitKey;
+          }
+        } finally {
+          tier2InFlight = false;
+        }
+        renderTimingTower();
+        if (activeView === "graphs") {
+          renderDriverSelectorBar();
+          renderCharts();
+        }
+        updateTimestamps();
+      }
+
+      // TIER 1 (Every 8s): /v1/position, /v1/intervals, /v1/race_control (~22.50 req/min)
+      async function pollTier1Fast() {
+        if (tier1InFlight || isRateLimited()) return;
+        tier1InFlight = true;
+        try {
+          const positions = await safeOpenF1Fetch("https://api.openf1.org/v1/position?session_key=latest");
+          await sleep(STAGGER_MS);
+          const intervals = await safeOpenF1Fetch("https://api.openf1.org/v1/intervals?session_key=latest");
+          await sleep(STAGGER_MS);
+          const rcList = await safeOpenF1Fetch("https://api.openf1.org/v1/race_control?session_key=latest");
+
+          let gotLivePositions = false;
+          if (Array.isArray(positions)) {
+            const pMap = new Map();
+            let detectedSessionKey = null;
+            positions.forEach((p) => {
+              pMap.set(Number(p.driver_number), Number(p.position));
+              if (p.session_key != null) detectedSessionKey = p.session_key;
+            });
+
+            // Smart trigger: if session_key changed or uncached driver appears, refresh Tier 4 metadata once
+            const hasUnknownDriver = Array.from(pMap.keys()).some((num) => !driverCache.has(num));
+            if ((detectedSessionKey != null && currentSessionKey != null && detectedSessionKey !== currentSessionKey) || (driverCache.size > 0 && hasUnknownDriver)) {
+              prevLivePositions.clear();
+              pollTier4Metadata();
+            }
+
+            const iMap = new Map();
+            if (Array.isArray(intervals)) intervals.forEach((iv) => iMap.set(Number(iv.driver_number), iv));
+
+            const merged = Array.from(pMap.entries())
+              .map(([num, pos]) => {
+                const d = driverCache.get(num) || {};
+                const iv = iMap.get(num) || {};
+                return {
+                  pos: Number(pos),
+                  num: num,
+                  code: d.name_acronym || ("#" + num),
+                  team: d.team_name || "Formula 1",
+                  intv: typeof iv.interval === "number" ? iv.interval : (iv.interval || "--"),
+                  gap: typeof iv.gap_to_leader === "number" ? iv.gap_to_leader : (iv.gap_to_leader || "--"),
+                  tyre: tyreCache.get(num) || "M"
+                };
+              })
+              .filter((x) => !Number.isNaN(x.pos))
+              .sort((a, b) => a.pos - b.pos)
+              .slice(0, 22);
+
+            if (merged.length >= 3) {
+              // Automatic position-gain detection from /v1/position (zero extra API calls)
+              if (prevLivePositions.size > 0 && stickyTrackState.type === "green") {
+                const gainers = [];
+                merged.forEach((car) => {
+                  const prevPos = prevLivePositions.get(car.num);
+                  if (typeof prevPos === "number" && car.pos < prevPos && !isDriverInPit(car.num)) {
+                    // Confirm at least one passed car was not in the pit lane
+                    const passedCar = merged.find((other) => {
+                      const otherPrev = prevLivePositions.get(other.num);
+                      return other.num !== car.num && typeof otherPrev === "number" && otherPrev < prevPos && other.pos >= car.pos;
+                    });
+                    if (!passedCar || !isDriverInPit(passedCar.num)) {
+                      gainers.push({
+                        code: car.code,
+                        fromPos: prevPos,
+                        toPos: car.pos,
+                        gain: prevPos - car.pos
+                      });
+                    }
+                  }
+                });
+
+                // Only flash on-track pass when 1-3 cars swap positions (ignore full-field start/pit-cycle shuffles)
+                if (gainers.length >= 1 && gainers.length <= 3) {
+                  gainers.sort((a, b) => a.toPos - b.toPos);
+                  const topGain = gainers[0];
+                  const detailText = gainers.length === 1
+                    ? (topGain.code + " P" + topGain.fromPos + " -> P" + topGain.toPos)
+                    : gainers.map((g) => g.code + " -> P" + g.toPos).join(" · ");
+                  triggerTransientBanner("green", "POSITION GAIN", detailText, 4000);
+                }
+              }
+
+              // Update previous positions snapshot
+              const nextPrevMap = new Map();
+              merged.forEach((car) => nextPrevMap.set(car.num, car.pos));
+              prevLivePositions = nextPrevMap;
+
+              liveCars = merged;
+              gotLivePositions = true;
+
+              merged.forEach((car) => {
+                const gVal = car.pos === 1 ? 0 : (typeof car.gap === "number" ? car.gap : null);
+                const iVal = car.pos === 1 ? 0 : (typeof car.intv === "number" ? car.intv : null);
+                if (gVal != null || iVal != null) {
+                  const arr = liveGapHistory.get(car.num) || [];
+                  const entry = {
+                    lap: liveCurrentLap,
+                    gap: gVal != null ? gVal : (arr.length ? arr[arr.length - 1].gap : 0),
+                    intv: iVal != null ? iVal : (arr.length ? arr[arr.length - 1].intv : 0)
+                  };
+                  if (arr.length && arr[arr.length - 1].lap === liveCurrentLap) {
+                    arr[arr.length - 1] = entry;
+                  } else {
+                    arr.push(entry);
+                  }
+                  liveGapHistory.set(car.num, arr.slice(-20));
+                }
+              });
+            }
+          }
+
+          if (Array.isArray(rcList) && rcList.length) {
+            const latestRc = rcList[rcList.length - 1];
+            const rcKey = (latestRc.date || "") + "|" + (latestRc.message || "");
+            if (rcKey !== lastRaceControlKey) {
+              lastRaceControlKey = rcKey;
+              const msg = String(latestRc.message || latestRc.flag || "TRACK UPDATE").toUpperCase();
+              const flag = String(latestRc.flag || "").toUpperCase();
+              if (flag === "RED" || msg.includes("RED FLAG")) {
+                setStickyBanner("red", "RED FLAG", msg);
+              } else if (msg.includes("SAFETY CAR") || msg.includes("VSC") || flag === "YELLOW" || flag === "DOUBLE YELLOW") {
+                setStickyBanner("sc", msg.includes("VSC") ? "VIRTUAL SAFETY CAR" : "SAFETY CAR / CAUTION", msg);
+              } else if (flag === "GREEN" || msg.includes("GREEN") || msg.includes("CLEAR")) {
+                setStickyBanner("green", "GREEN FLAG", msg);
+              } else {
+                setStickyBanner(stickyTrackState.type, latestRc.category ? String(latestRc.category).toUpperCase() : "RACE CONTROL", msg);
+              }
+            }
+          }
+
+          if (autoPollEnabled && !isRateLimited()) {
+            pollStatusNote.textContent = gotLivePositions
+              ? "Free Tier 8s/30s/5m/20m (~27/min) · " + liveCars.length + " cars live."
+              : "Free Tier 8s/30s/5m/20m (~27/min) · Waiting for live session (showing fallback).";
+          }
+        } finally {
+          tier1InFlight = false;
+        }
+        renderTimingTower();
+        if (activeView === "graphs") renderCharts();
+        updateTimestamps();
+      }
+
+      async function runAllTiersNow() {
+        if (isRateLimited()) return;
+        await pollTier4Metadata();
+        await sleep(STAGGER_MS);
+        await pollTier1Fast();
+        await sleep(STAGGER_MS);
+        await pollTier2LapsAndPits();
+        await sleep(STAGGER_MS);
+        await pollTier3SlowTelemetry();
+      }
+
+      function setAutoPoll(enabled) {
+        autoPollEnabled = Boolean(enabled);
+        if (tier1Timer) { clearInterval(tier1Timer); tier1Timer = null; }
+        if (tier2Timer) { clearInterval(tier2Timer); tier2Timer = null; }
+        if (tier3Timer) { clearInterval(tier3Timer); tier3Timer = null; }
+        if (tier4Timer) { clearInterval(tier4Timer); tier4Timer = null; }
+        if (pitStintRefreshTimer) { clearTimeout(pitStintRefreshTimer); pitStintRefreshTimer = null; }
+
+        btnPollToggle.textContent = autoPollEnabled ? "Auto-Poll: ON" : "Auto-Poll: OFF";
+        btnPollToggle.classList.toggle("poll-on", autoPollEnabled);
+        pollStateText.textContent = autoPollEnabled ? "8s/30s/5m/20m" : "OFF";
+        pollStateText.style.color = autoPollEnabled ? "#4ade80" : "#fbbf24";
+        topPollChip.classList.remove("backoff-active");
+        topPollChip.textContent = autoPollEnabled ? "POLL 8s/30s/5m/20m: LIVE" : "POLL 8s/30s/5m/20m: OFF";
+        topPollChip.classList.toggle("live-active", autoPollEnabled);
+
+        if (autoPollEnabled) {
+          prevLivePositions.clear();
+          pollStatusNote.textContent = "Starting staggered Free-Tier feeds (8s / 30s / 5m / 20m · ~27.05 req/min)...";
+          runAllTiersNow();
+          tier1Timer = setInterval(pollTier1Fast, TIER1_MS);
+          tier2Timer = setInterval(pollTier2LapsAndPits, TIER2_MS);
+          tier3Timer = setInterval(pollTier3SlowTelemetry, TIER3_MS);
+          tier4Timer = setInterval(pollTier4Metadata, TIER4_MS);
+        } else {
+          pollStatusNote.textContent = "T1: 8s (Pos/Int/RC) · T2: 30s (Laps/Pit) · T3: 5m (Stints/Wx) · T4: 20m (Meta)";
+        }
+        updateTimestamps();
+      }
+
+      // Wire Controls
+      ledSlider.addEventListener("input", (e) => applyBrightness(e.target.value));
+      ledSlider.addEventListener("change", (e) => applyBrightness(e.target.value));
+
+      syncSlider.addEventListener("input", (e) => applySync(e.target.value));
+      document.querySelectorAll("[data-sync]").forEach((btn) => {
+        btn.addEventListener("click", () => applySync(syncSec + Number(btn.getAttribute("data-sync"))));
+      });
+
+      btnPollToggle.addEventListener("click", () => setAutoPoll(!autoPollEnabled));
+      document.getElementById("btnSyncNow").addEventListener("click", () => runAllTiersNow());
+
+      document.getElementById("btnViewGrid").addEventListener("click", () => setActiveView("grid"));
+      document.getElementById("btnViewGraphs").addEventListener("click", () => setActiveView("graphs"));
+
+      document.getElementById("btnGraphGapMode").addEventListener("click", () => {
+        graphGapMetric = "gap";
+        document.getElementById("btnGraphGapMode").classList.add("active-tab");
+        document.getElementById("btnGraphIntMode").classList.remove("active-tab");
+        document.getElementById("gapChartTitle").textContent = "Gap to Leader Trend";
+        document.getElementById("gapChartSub").textContent = "Time delta to P1 (s) across recent laps";
+        renderCharts();
+      });
+
+      document.getElementById("btnGraphIntMode").addEventListener("click", () => {
+        graphGapMetric = "int";
+        document.getElementById("btnGraphIntMode").classList.add("active-tab");
+        document.getElementById("btnGraphGapMode").classList.remove("active-tab");
+        document.getElementById("gapChartTitle").textContent = "Interval Ahead Trend (DRS Window)";
+        document.getElementById("gapChartSub").textContent = "Gap to car immediately ahead (s) · Dashed line = 1.0s DRS range";
+        renderCharts();
+      });
+
+      helpBtn.addEventListener("click", () => toggleHelp());
+      document.getElementById("closeHelpBtn").addEventListener("click", () => toggleHelp(false));
+      document.getElementById("topHelpBtn").addEventListener("click", () => {
+        backdrop.classList.remove("hidden");
+        toggleHelp(true);
+      });
+
+      document.getElementById("btnViewReplay").addEventListener("click", () => {
+        dataMode = "replay";
+        document.getElementById("pitHeaderTitle").textContent = "F1 PIT-WALL DISPLAY · FULL 22-CAR GRID";
+        document.getElementById("modalModeSubtitle").textContent = "Mode: Live Race Simulator (22-Car Grid)";
+        if (autoPollEnabled) setAutoPoll(false);
+        applyWeatherTelemetry({
+          track_temperature: 38.4,
+          air_temperature: 24.1,
+          humidity: 46,
+          pressure: 1014,
+          wind_speed: 3.11,
+          rainfall: 0
+        });
+        setSourceButtons();
+        renderTimingTower();
+        if (activeView === "graphs") {
+          renderDriverSelectorBar();
+          renderCharts();
+        }
+        updateTimestamps();
+      });
+
+      document.getElementById("btnViewOpenF1").addEventListener("click", () => {
+        dataMode = "openf1";
+        document.getElementById("modalModeSubtitle").textContent = "Live: OpenF1 Free-Tier Feed (8s / 30s / 5m / 20m)";
+        setSourceButtons();
+        setAutoPoll(true);
+      });
+
+      document.getElementById("btnColInt").addEventListener("click", () => {
+        timingCol = "int";
+        document.getElementById("btnColInt").classList.add("active");
+        document.getElementById("btnColGap").classList.remove("active");
+        document.getElementById("topColChip").textContent = "INT";
+        renderTimingTower();
+      });
+
+      document.getElementById("btnColGap").addEventListener("click", () => {
+        timingCol = "gap";
+        document.getElementById("btnColGap").classList.add("active");
+        document.getElementById("btnColInt").classList.remove("active");
+        document.getElementById("topColChip").textContent = "GAP";
+        renderTimingTower();
+      });
+
+      document.getElementById("densityCycleBtn").addEventListener("click", (e) => {
+        densityIdx = (densityIdx + 1) % densities.length;
+        const d = densities[densityIdx];
+        root.style.setProperty("--row-pad", d.pad);
+        root.style.setProperty("--row-gap", d.gap);
+        e.target.textContent = "Spacing: " + d.name;
+      });
+
+      document.getElementById("alertGreenBtn").addEventListener("click", () => {
+        if (transientBannerTimer) {
+          clearTimeout(transientBannerTimer);
+          transientBannerTimer = null;
+        }
+        setStickyBanner("green", "GREEN FLAG", "TRACK CLEAR · NORMAL RACING");
+        updateTimestamps();
+      });
+      document.getElementById("alertScBtn").addEventListener("click", () => {
+        setStickyBanner("sc", "SAFETY CAR", "SC DEPLOYED · DELTA POSITIVE");
+        updateTimestamps();
+      });
+      document.getElementById("alertRedBtn").addEventListener("click", () => {
+        setStickyBanner("red", "RED FLAG", "SESSION SUSPENDED · CARS TO PIT LANE");
+        updateTimestamps();
+      });
+      document.getElementById("alertPitBtn").addEventListener("click", () => {
+        markDriverInPit(1, 14000);
+        triggerTransientBanner("pit", "PIT STOP", "VER BOX · 2.1s HARD", 6000);
+      });
+
+      document.getElementById("doneBtn").addEventListener("click", () => {
+        backdrop.classList.add("hidden");
+        if (!wakeLockSentinel || wakeLockSentinel.released) requestScreenWakeLock();
+      });
+      document.getElementById("openModalBtn").addEventListener("click", () => {
+        backdrop.classList.remove("hidden");
+        if (!wakeLockSentinel || wakeLockSentinel.released) requestScreenWakeLock();
+      });
+
+      window.addEventListener("resize", () => {
+        if (activeView === "graphs") renderCharts();
+      });
+
+      // Wake Lock lifecycle handlers
+      document.getElementById("wakePill").addEventListener("click", () => requestScreenWakeLock());
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          requestScreenWakeLock();
+        }
+      });
+      document.addEventListener("pointerdown", () => {
+        if (!wakeLockSentinel || wakeLockSentinel.released) {
+          requestScreenWakeLock();
+        }
+      }, { passive: true });
+
+      // Replay Simulator Tick for all 22 cars + graph history updates
+      setInterval(() => {
+        if (dataMode === "replay") {
+          const lapAdvanced = Math.random() > 0.72;
+          if (lapAdvanced) {
+            lapNum = lapNum >= 71 ? 1 : lapNum + 1;
+          }
+
+          replayCars.forEach((c, idx) => {
+            if (idx > 0) {
+              const delta = (Math.random() - 0.5) * 0.08;
+              c.intv = Math.max(0.25, Number((c.intv + delta).toFixed(2)));
+              c.gap = Number((replayCars[idx - 1].gap + c.intv).toFixed(2));
+            }
+            if (lapAdvanced) {
+              const lHist = replayLapHistory.get(c.num) || [];
+              const newDur = Number((c.basePace + (Math.random() - 0.45) * 0.35).toFixed(3));
+              lHist.push({ lap: lapNum, duration: newDur, tyre: c.tyre });
+              if (lHist.length > 20) lHist.shift();
+              replayLapHistory.set(c.num, lHist);
+
+              const gHist = replayGapHistory.get(c.num) || [];
+              gHist.push({ lap: lapNum, gap: c.gap, intv: c.intv });
+              if (gHist.length > 20) gHist.shift();
+              replayGapHistory.set(c.num, gHist);
+            } else {
+              const gHist = replayGapHistory.get(c.num);
+              if (gHist && gHist.length) {
+                gHist[gHist.length - 1] = { lap: lapNum, gap: c.gap, intv: c.intv };
+              }
+            }
+          });
+
+          renderTimingTower();
+          if (activeView === "graphs") renderCharts();
+          updateTimestamps();
+        }
+      }, 2500);
+
+      initReplayHistories();
+      applyBrightness(85);
+      applySync(0);
+      applyWeatherTelemetry({
+        track_temperature: 38.4,
+        air_temperature: 24.1,
+        humidity: 46,
+        pressure: 1014,
+        wind_speed: 3.11,
+        rainfall: 0
+      });
+      renderTimingTower();
+      renderDriverSelectorBar();
+      updateTimestamps();
+      requestScreenWakeLock();
+    })();
+  </script>
+</body>
+</html>
