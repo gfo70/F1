@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="F1 Pit Wall" />
+  <meta name="theme-color" content="#050505" />
+  <title>F1 Pit-Wall Display</title>
+  <style>
+    :root {
+      --led-level: 0.85;
+      --led-glow: calc(var(--led-level) * 16px);
+      --led-alpha: calc(0.18 + var(--led-level) * 0.82);
+      --led-brightness: calc(0.35 + var(--led-level) * 0.90);
+      --row-pad: 10px 14px;
+      --row-gap: 6px;
+      --bg-void: #050608;
+      --panel-bg: #111318;
+      --sub-bg: #161920;
+      --help-bg: #0c0e13;
+      --border-dim: rgba(255, 255, 255, 0.12);
+      --text-main: #f4f4f5;
+      --text-muted: #9ca3af;
+      --accent-red: #e11d48;
+      --accent-green: #22c55e;
+      --accent-amber: #f59e0b;
+      --accent-cyan: #38bdf8;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-void);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+
+    /* Clean Crisp Pit-Wall Board */
+    .pit-board {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      background: linear-gradient(180deg, #0b0e14 0%, #050608 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      filter: brightness(var(--led-brightness));
+      transition: filter 80ms linear;
+    }
+
+    /* Top Header Strip */
+    .pit-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      background: #0d1017;
+      border: 1px solid var(--border-dim);
+      border-radius: 10px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .pit-title {
+      font-size: clamp(0.95rem, 1.8vw, 1.2rem);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #f8fafc;
+    }
+
+    .pit-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .status-chip.live-active {
+      background: rgba(34, 197, 94, 0.14);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #4ade80;
+    }
+
+    .top-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: #171b24;
+      color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .top-btn.help-accent {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+    }
+
+    /* Crisp Event Banner (Overtake / Safety Car / Pit Stop) */
+    .event-banner {
+      padding: 14px 18px;
+      border-radius: 12px;
+      background: #0a1410;
+      border: 1px solid rgba(34, 197, 94, 0.38);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 4px;
+      flex-shrink: 0;
+      box-shadow: 0 0 var(--led-glow) rgba(34, 197, 94, calc(var(--led-alpha) * 0.28));
+      transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .event-banner.alert-sc {
+      background: #171207;
+      border-color: rgba(245, 158, 11, 0.55);
+      box-shadow: 0 0 var(--led-glow) rgba(245, 158, 11, calc(var(--led-alpha) * 0.32));
+    }
+
+    .event-banner.alert-pit {
+      background: #08131b;
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 var(--led-glow) rgba(56, 189, 248, calc(var(--led-alpha) * 0.32));
+    }
+
+    .banner-top {
+      font-size: clamp(0.95rem, 2vw, 1.3rem);
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      color: var(--accent-green);
+    }
+
+    .event-banner.alert-sc .banner-top {
+      color: var(--accent-amber);
+    }
+
+    .event-banner.alert-pit .banner-top {
+      color: var(--accent-cyan);
+    }
+
+    .banner-main {
+      font-size: clamp(1.5rem, 3.8vw, 2.75rem);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #4ade80;
+      text-shadow: 0 0 var(--led-glow) rgba(74, 222, 128, calc(var(--led-alpha) * 0.55));
+      overflow-wrap: anywhere;
+    }
+
+    .event-banner.alert-sc .banner-main {
+      color: #fbbf24;
+      text-shadow: 0 0 var(--led-glow) rgba(251, 191, 36, calc(var(--led-alpha) * 0.55));
+    }
+
+    .event-banner.alert-pit .banner-main {
+      color: #7dd3fc;
+      text-shadow: 0 0 var(--led-glow) rgba(125, 211, 252, calc(var(--led-alpha) * 0.55));
+    }
+
+    /* Main Content Workspace */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: var(--row-gap);
+      padding-right: 2px;
+    }
+
+    /* Top 10 Timing Tower Rows */
+    .timing-row {
+      display: grid;
+      grid-template-columns: 44px 76px 1fr 124px 82px;
+      align-items: center;
+      gap: 10px;
+      padding: var(--row-pad);
+      background: #0d1017;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 8px;
+      min-width: 0;
+    }
+
+    .pos-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 800;
+      font-size: 0.98rem;
+      color: #e2e8f0;
+    }
+
+    .drv-code {
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: 0.04em;
+      color: #ffffff;
+    }
+
+    .drv-team {
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .drv-interval {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-align: right;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #4ade80;
+      white-space: nowrap;
+    }
+
+    .tyre-pill {
+      justify-self: end;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      white-space: nowrap;
+    }
+
+    .tyre-S { color: #f87171; border-color: rgba(248, 113, 113, 0.5); }
+    .tyre-M { color: #facc15; border-color: rgba(250, 204, 21, 0.5); }
+    .tyre-H { color: #f8fafc; border-color: rgba(248, 250, 252, 0.5); }
+
+    /* Weather Cards View */
+    .weather-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .weather-card {
+      min-width: 0;
+      padding: 14px;
+      border-radius: 10px;
+      background: #0d1017;
+      border: 1px solid var(--border-dim);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .weather-label {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .weather-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: #38bdf8;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .weather-sub {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    /* Centered Pit-Wall Matrix Controller Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(0, 0, 0, 0.62);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.hidden {
+      display: none !important;
+    }
+
+    .controller-modal {
+      width: 100%;
+      max-width: 880px;
+      max-height: 92dvh;
+      overflow-y: auto;
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .modal-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 8px #38bdf8;
+      flex-shrink: 0;
+    }
+
+    .modal-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #f8fafc;
+      overflow-wrap: anywhere;
+    }
+
+    .modal-subtitle {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      overflow-wrap: anywhere;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .help-btn, .done-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #1f2430;
+      color: #f8fafc;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .help-btn.active {
+      background: var(--accent-cyan);
+      border-color: var(--accent-cyan);
+      color: #050608;
+    }
+
+    /* On-Screen Button Reference Guide */
+    .help-drawer {
+      background: var(--help-bg);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .help-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .help-heading {
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+    }
+
+    .help-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+    }
+
+    .help-item {
+      min-width: 0;
+      padding: 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .help-name {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #f8fafc;
+      overflow-wrap: anywhere;
+    }
+
+    .help-desc {
+      font-size: 0.73rem;
+      line-height: 1.35;
+      color: var(--text-muted);
+      overflow-wrap: anywhere;
+    }
+
+    /* 3-Column Control Grid with Zero Overflow */
+    .ctrl-columns {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 780px) {
+      .ctrl-columns {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .ctrl-box {
+      min-width: 0;
+      width: 100%;
+      background: var(--sub-bg);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow: hidden;
+    }
+
+    .ctrl-group {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .ctrl-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .ctrl-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      overflow-wrap: anywhere;
+    }
+
+    .ctrl-val {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #fbbf24;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .seg-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .sync-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      width: 100%;
+      min-width: 0;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #1f2430;
+      color: #e5e7eb;
+      font-size: 0.74rem;
+      font-weight: 600;
+      line-height: 1.2;
+      padding: 7px 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      text-align: center;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .ctrl-btn.active {
+      background: var(--accent-red);
+      border-color: var(--accent-red);
+      color: #ffffff;
+    }
+
+    .ctrl-btn.poll-on {
+      background: rgba(34, 197, 94, 0.22);
+      border-color: rgba(34, 197, 94, 0.6);
+      color: #4ade80;
+    }
+
+    .ctrl-btn.alert-amber {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
+    }
+
+    .ctrl-btn.alert-cyan {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #38bdf8;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      margin: 4px 0;
+      accent-color: var(--accent-red);
+      cursor: pointer;
+    }
+
+    .buffer-note {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+
+    .modal-footer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #0c0e12;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .wake-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .wake-pill {
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      color: #4ade80;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="pit-board" id="pitBoard">
+    <header class="pit-header">
+      <div class="pit-title">F1 PIT-WALL DISPLAY</div>
+      <div class="pit-meta-row">
+        <span class="status-chip" id="topSourceChip">REPLAY · LAP 58/71</span>
+        <span class="status-chip" id="topPollChip">POLL 2s: OFF</span>
+        <span class="status-chip" id="topColChip">INT</span>
+        <span class="status-chip" id="topSyncChip">SYNC 0s</span>
+        <button class="top-btn help-accent" id="topHelpBtn" type="button">Help</button>
+        <button class="top-btn" id="openModalBtn" type="button">Controller</button>
+      </div>
+    </header>
+
+    <section class="event-banner" id="eventBanner">
+      <div class="banner-top" id="eventBannerTitle">OVERTAKE</div>
+      <div class="banner-main" id="eventBannerDetail">NOR -&gt; P2</div>
+    </section>
+
+    <main class="workspace">
+      <!-- Top 10 Timing Tower -->
+      <section id="timingSection" style="display: flex; flex-direction: column; gap: var(--row-gap);"></section>
+
+      <!-- Weather Grid -->
+      <section id="weatherSection" class="weather-grid hidden">
+        <article class="weather-card">
+          <div class="weather-label">Track Temperature</div>
+          <div class="weather-val" id="wTrack">38.4 °C</div>
+          <div class="weather-sub" id="wTrackSub">Surface dry · High grip</div>
+        </article>
+        <article class="weather-card">
+          <div class="weather-label">Air Temperature</div>
+          <div class="weather-val" id="wAir">24.1 °C</div>
+          <div class="weather-sub" id="wAirSub">Ambient pit-lane sensor</div>
+        </article>
+        <article class="weather-card">
+          <div class="weather-label">Humidity &amp; Pressure</div>
+          <div class="weather-val" id="wHum">46% · 1014 hPa</div>
+          <div class="weather-sub" id="wHumSub">Atmospheric telemetry</div>
+        </article>
+        <article class="weather-card">
+          <div class="weather-label">Wind &amp; Rainfall</div>
+          <div class="weather-val" id="wWind">11.2 km/h · DRY</div>
+          <div class="weather-sub" id="wWindSub">Track status: GREEN</div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- Centered Pit-Wall Controller Modal -->
+  <div class="modal-backdrop" id="controllerBackdrop">
+    <div class="controller-modal" role="dialog" aria-modal="true" aria-label="Pit-Wall Controller">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <span class="live-dot"></span>
+          <div>
+            <div class="modal-title">Pit-Wall Matrix Controller</div>
+            <div class="modal-subtitle" id="modalModeSubtitle">Mode: Live Race Simulator (Mexico City GP)</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button class="help-btn" id="helpBtn" type="button" aria-expanded="false">Help</button>
+          <button class="done-btn" id="doneBtn" type="button">Done</button>
+        </div>
+      </div>
+
+      <!-- On-Screen Button Reference Guide -->
+      <div class="help-drawer hidden" id="helpDrawer" aria-label="Button Guide">
+        <div class="help-header">
+          <span class="help-heading">Button &amp; Control Guide</span>
+          <button class="done-btn" id="closeHelpBtn" style="padding: 4px 10px; font-size: 0.74rem;" type="button">Close Help</button>
+        </div>
+        <div class="help-grid">
+          <div class="help-item">
+            <div class="help-name">Race Replay / OpenF1 Live</div>
+            <div class="help-desc">Switches between the simulated GP replay loop and live OpenF1 API telemetry (auto-enables 2s polling in OpenF1 Live).</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">Standings / Weather</div>
+            <div class="help-desc">Toggles the main board between the Top 10 classification rows and the 4-card Weather telemetry view.</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">Live Auto-Poll (2s) &amp; Sync Now</div>
+            <div class="help-desc">Toggles automatic 2-second OpenF1 polling for timing and weather, or triggers an immediate one-tap fetch.</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">Interval (INT) / Gap to Leader</div>
+            <div class="help-desc">Chooses whether the right timing column shows gap to the car ahead (INT) or total time behind P1.</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">TV Stream Sync Delay (-5s to +5s)</div>
+            <div class="help-desc">Adjusts stream sync offset in seconds so timing updates match your TV broadcast.</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">Brightness &amp; Glow Intensity</div>
+            <div class="help-desc">Adjusts overall display brightness and banner glow intensity (10%–100%).</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">Spacing Cycle</div>
+            <div class="help-desc">Cycles Top 10 row padding and gap between Compact, Standard, and Spacious.</div>
+          </div>
+          <div class="help-item">
+            <div class="help-name">Safety Car / Overtake / Pit Stop</div>
+            <div class="help-desc">Triggers the top event banner alert state in amber (Safety Car), green (Overtake), or cyan (Pit Stop).</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ctrl-columns">
+        <!-- Column 1: Display View & Timing Column -->
+        <div class="ctrl-box">
+          <div class="ctrl-group">
+            <span class="ctrl-label">Display View</span>
+            <div class="seg-grid-2">
+              <button class="ctrl-btn active" id="btnViewReplay" type="button">Race Replay</button>
+              <button class="ctrl-btn" id="btnViewOpenF1" type="button">OpenF1 Live</button>
+              <button class="ctrl-btn" id="btnViewStandings" type="button">Standings</button>
+              <button class="ctrl-btn" id="btnViewWeather" type="button">Weather</button>
+            </div>
+          </div>
+
+          <div class="ctrl-group">
+            <span class="ctrl-label">Timing Column</span>
+            <div class="seg-grid-2">
+              <button class="ctrl-btn active" id="btnColInt" type="button">Interval (INT)</button>
+              <button class="ctrl-btn" id="btnColGap" type="button">Gap to Leader</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Column 2: Live 2s Polling & TV Stream Sync Delay -->
+        <div class="ctrl-box">
+          <div class="ctrl-group">
+            <div class="ctrl-label-row">
+              <span class="ctrl-label">Live Feed Polling (2s)</span>
+              <span class="ctrl-val" id="pollStateText">OFF</span>
+            </div>
+            <div class="seg-grid-2">
+              <button class="ctrl-btn" id="btnPollToggle" type="button">Auto-Poll: OFF</button>
+              <button class="ctrl-btn" id="btnSyncNow" type="button">Sync Now</button>
+            </div>
+            <div class="buffer-note" id="pollStatusNote">Polls OpenF1 timing &amp; weather every 2.0s when active.</div>
+          </div>
+
+          <div class="ctrl-group">
+            <div class="ctrl-label-row">
+              <span class="ctrl-label">TV Stream Sync Delay</span>
+              <span class="ctrl-val" id="syncValText">0 SEC</span>
+            </div>
+            <input id="syncSlider" type="range" min="-30" max="30" value="0" />
+            <div class="sync-grid-4">
+              <button class="ctrl-btn" data-sync="-5" type="button">-5s</button>
+              <button class="ctrl-btn" data-sync="-1" type="button">-1s</button>
+              <button class="ctrl-btn" data-sync="1" type="button">+1s</button>
+              <button class="ctrl-btn" data-sync="5" type="button">+5s</button>
+            </div>
+            <div class="buffer-note" id="bufferStatusText">Buffer: Live pass-through (59 frames in ring)</div>
+          </div>
+        </div>
+
+        <!-- Column 3: Brightness & Glow + Row Density & Alerts -->
+        <div class="ctrl-box">
+          <div class="ctrl-group">
+            <div class="ctrl-label-row">
+              <span class="ctrl-label">Brightness &amp; Glow</span>
+              <span class="ctrl-val" id="ledValText">85%</span>
+            </div>
+            <input id="ledSlider" type="range" min="10" max="100" value="85" />
+          </div>
+
+          <div class="ctrl-group">
+            <div class="ctrl-label-row">
+              <span class="ctrl-label">Row Density &amp; Alerts</span>
+              <button class="ctrl-btn" id="densityCycleBtn" style="width: auto; padding: 4px 8px;" type="button">Spacing: Standard</button>
+            </div>
+            <div class="seg-grid-2">
+              <button class="ctrl-btn alert-amber" id="alertScBtn" type="button">Safety Car</button>
+              <button class="ctrl-btn alert-cyan" id="alertOvertakeBtn" type="button">Overtake</button>
+            </div>
+            <button class="ctrl-btn" id="alertPitBtn" type="button">Pit Stop</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer-bar">
+        <span id="footerSource">SOURCE: REPLAY</span>
+        <span id="footerPoll">POLL: 2s OFF</span>
+        <span id="footerUpdate">LAST UPDATE: --:--:--</span>
+        <span id="footerLap">REPLAY: LAP 58/71 (GREEN)</span>
+      </div>
+
+      <div class="wake-row">
+        <span class="wake-pill" id="wakePill">Wake Lock: Active</span>
+        <span>Screen Wake Lock keeps your iPad display awake during live sessions.</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const backdrop = document.getElementById("controllerBackdrop");
+      const helpDrawer = document.getElementById("helpDrawer");
+      const helpBtn = document.getElementById("helpBtn");
+      const timingSection = document.getElementById("timingSection");
+      const weatherSection = document.getElementById("weatherSection");
+      const eventBanner = document.getElementById("eventBanner");
+      const eventBannerTitle = document.getElementById("eventBannerTitle");
+      const eventBannerDetail = document.getElementById("eventBannerDetail");
+
+      const ledSlider = document.getElementById("ledSlider");
+      const ledValText = document.getElementById("ledValText");
+      const syncSlider = document.getElementById("syncSlider");
+      const syncValText = document.getElementById("syncValText");
+      const bufferStatusText = document.getElementById("bufferStatusText");
+
+      const btnPollToggle = document.getElementById("btnPollToggle");
+      const pollStateText = document.getElementById("pollStateText");
+      const pollStatusNote = document.getElementById("pollStatusNote");
+      const topPollChip = document.getElementById("topPollChip");
+
+      const POLL_INTERVAL_MS = 2000;
+      let pollTimer = null;
+      let autoPollEnabled = false;
+      let fetchInFlight = false;
+      let driverCache = new Map();
+      let lastDriverFetchMs = 0;
+
+      let dataMode = "replay";
+      let activeView = "timing";
+      let timingCol = "int";
+      let syncSec = 0;
+      let lapNum = 58;
+      let densityIdx = 1;
+      const densities = [
+        { name: "Compact", pad: "6px 10px", gap: "4px" },
+        { name: "Standard", pad: "10px 14px", gap: "6px" },
+        { name: "Spacious", pad: "14px 16px", gap: "10px" }
+      ];
+
+      let replayCars = [
+        { pos: 1, code: "VER", team: "Red Bull Racing", gap: 0.0, intv: 0.0, tyre: "H" },
+        { pos: 2, code: "NOR", team: "McLaren", gap: 1.42, intv: 1.42, tyre: "M" },
+        { pos: 3, code: "LEC", team: "Ferrari", gap: 4.57, intv: 3.15, tyre: "H" },
+        { pos: 4, code: "PIA", team: "McLaren", gap: 6.46, intv: 1.89, tyre: "M" },
+        { pos: 5, code: "SAI", team: "Williams", gap: 8.50, intv: 2.04, tyre: "H" },
+        { pos: 6, code: "RUS", team: "Mercedes", gap: 9.68, intv: 1.18, tyre: "H" },
+        { pos: 7, code: "HAM", team: "Ferrari", gap: 10.62, intv: 0.94, tyre: "M" },
+        { pos: 8, code: "ALO", team: "Aston Martin", gap: 12.93, intv: 2.31, tyre: "H" },
+        { pos: 9, code: "GAS", team: "Alpine", gap: 14.60, intv: 1.67, tyre: "M" },
+        { pos: 10, code: "TSU", team: "Racing Bulls", gap: 15.72, intv: 1.12, tyre: "H" }
+      ];
+
+      let liveCars = null;
+
+      function applyBrightness(val) {
+        const pct = Math.max(10, Math.min(100, Number(val) || 85));
+        const ratio = pct / 100;
+        root.style.setProperty("--led-level", ratio.toFixed(3));
+        ledSlider.value = String(pct);
+        ledValText.textContent = pct + "%";
+      }
+
+      function applySync(val) {
+        syncSec = Math.max(-30, Math.min(30, Number(val) || 0));
+        syncSlider.value = String(syncSec);
+        syncValText.textContent = (syncSec > 0 ? "+" + syncSec : String(syncSec)) + " SEC";
+        document.getElementById("topSyncChip").textContent = "SYNC " + (syncSec > 0 ? "+" + syncSec : syncSec) + "s";
+        bufferStatusText.textContent = syncSec === 0
+          ? "Buffer: Live pass-through (59 frames in ring)"
+          : "Buffer: Holding " + Math.abs(syncSec) + "s offset (59 frames in ring)";
+      }
+
+      function toggleHelp(forceState) {
+        const shouldOpen = typeof forceState === "boolean" ? forceState : helpDrawer.classList.contains("hidden");
+        helpDrawer.classList.toggle("hidden", !shouldOpen);
+        helpBtn.classList.toggle("active", shouldOpen);
+        helpBtn.setAttribute("aria-expanded", String(shouldOpen));
+      }
+
+      function renderTimingTower() {
+        const list = (dataMode === "openf1" && liveCars) ? liveCars : replayCars;
+        timingSection.innerHTML = "";
+        list.slice(0, 10).forEach((car) => {
+          let metricStr = "LEADER";
+          if (car.pos > 1) {
+            const raw = timingCol === "int" ? car.intv : car.gap;
+            metricStr = typeof raw === "number" ? "+" + raw.toFixed(2) + "s" : (raw || "--");
+          }
+          const row = document.createElement("div");
+          row.className = "timing-row";
+          row.innerHTML =
+            '<span class="pos-num">P' + car.pos + '</span>' +
+            '<span class="drv-code">' + car.code + '</span>' +
+            '<span class="drv-team">' + car.team + '</span>' +
+            '<span class="drv-interval">' + metricStr + '</span>' +
+            '<span class="tyre-pill tyre-' + (car.tyre || "H") + '">' + (car.tyre || "H") + '</span>';
+          timingSection.appendChild(row);
+        });
+      }
+
+      function setBanner(type, title, detail) {
+        eventBanner.classList.remove("alert-sc", "alert-pit");
+        if (type === "sc") eventBanner.classList.add("alert-sc");
+        if (type === "pit") eventBanner.classList.add("alert-pit");
+        eventBannerTitle.textContent = title;
+        eventBannerDetail.textContent = detail;
+      }
+
+      function updateTimestamps() {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8);
+        document.getElementById("footerUpdate").textContent = "LAST UPDATE: " + ts;
+        document.getElementById("footerSource").textContent = "SOURCE: " + dataMode.toUpperCase();
+        document.getElementById("footerPoll").textContent = "POLL: 2s " + (autoPollEnabled ? "ON" : "OFF");
+        document.getElementById("footerLap").textContent = "REPLAY: LAP " + lapNum + "/71 (GREEN)";
+        document.getElementById("topSourceChip").textContent =
+          (dataMode === "openf1" ? "OPENF1 LIVE" : "REPLAY · LAP " + lapNum + "/71");
+      }
+
+      function setViewButtons() {
+        document.getElementById("btnViewReplay").classList.toggle("active", activeView === "timing" && dataMode === "replay");
+        document.getElementById("btnViewOpenF1").classList.toggle("active", activeView === "timing" && dataMode === "openf1");
+        document.getElementById("btnViewStandings").classList.toggle("active", activeView === "standings");
+        document.getElementById("btnViewWeather").classList.toggle("active", activeView === "weather");
+
+        const showWeather = activeView === "weather";
+        timingSection.classList.toggle("hidden", showWeather);
+        weatherSection.classList.toggle("hidden", !showWeather);
+      }
+
+      function setAutoPoll(enabled) {
+        autoPollEnabled = Boolean(enabled);
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+        btnPollToggle.textContent = autoPollEnabled ? "Auto-Poll: ON (2s)" : "Auto-Poll: OFF";
+        btnPollToggle.classList.toggle("poll-on", autoPollEnabled);
+        pollStateText.textContent = autoPollEnabled ? "ON · 2.0s" : "OFF";
+        pollStateText.style.color = autoPollEnabled ? "#4ade80" : "#fbbf24";
+        topPollChip.textContent = autoPollEnabled ? "POLL 2s: LIVE" : "POLL 2s: OFF";
+        topPollChip.classList.toggle("live-active", autoPollEnabled);
+
+        if (autoPollEnabled) {
+          pollStatusNote.textContent = "Polling OpenF1 timing & weather every 2.0s...";
+          fetchOpenF1();
+          pollTimer = setInterval(() => {
+            fetchOpenF1();
+          }, POLL_INTERVAL_MS);
+        } else {
+          pollStatusNote.textContent = "Polls OpenF1 timing & weather every 2.0s when active.";
+        }
+        updateTimestamps();
+      }
+
+      async function fetchOpenF1() {
+        if (fetchInFlight) return;
+        fetchInFlight = true;
+        try {
+          const needDrivers = driverCache.size === 0 || (Date.now() - lastDriverFetchMs > 60000);
+          const requests = [
+            fetch("https://api.openf1.org/v1/position?session_key=latest", { cache: "no-store" }),
+            fetch("https://api.openf1.org/v1/intervals?session_key=latest", { cache: "no-store" }),
+            fetch("https://api.openf1.org/v1/weather?session_key=latest", { cache: "no-store" }),
+            needDrivers ? fetch("https://api.openf1.org/v1/drivers?session_key=latest", { cache: "no-store" }) : Promise.resolve(null)
+          ];
+
+          const [posR, intR, wR, drvR] = await Promise.all(requests);
+
+          if (drvR && drvR.ok) {
+            const drivers = await drvR.json();
+            if (Array.isArray(drivers) && drivers.length) {
+              const nextMap = new Map();
+              drivers.forEach((d) => nextMap.set(d.driver_number, d));
+              driverCache = nextMap;
+              lastDriverFetchMs = Date.now();
+            }
+          }
+
+          if (wR && wR.ok) {
+            const wData = await wR.json();
+            const latestW = Array.isArray(wData) && wData.length ? wData[wData.length - 1] : null;
+            if (latestW) {
+              if (latestW.track_temperature != null) document.getElementById("wTrack").textContent = latestW.track_temperature.toFixed(1) + " °C";
+              if (latestW.air_temperature != null) document.getElementById("wAir").textContent = latestW.air_temperature.toFixed(1) + " °C";
+              if (latestW.humidity != null && latestW.pressure != null) {
+                document.getElementById("wHum").textContent = latestW.humidity + "% · " + latestW.pressure + " hPa";
+              }
+              if (latestW.wind_speed != null) {
+                document.getElementById("wWind").textContent = latestW.wind_speed + " m/s · " + (latestW.rainfall > 0 ? "WET" : "DRY");
+              }
+            }
+          }
+
+          let gotLivePositions = false;
+          if (posR && posR.ok) {
+            const [positions, intervals] = await Promise.all([
+              posR.json(),
+              (intR && intR.ok) ? intR.json() : []
+            ]);
+            const pMap = new Map();
+            if (Array.isArray(positions)) positions.forEach((p) => pMap.set(p.driver_number, p.position));
+            const iMap = new Map();
+            if (Array.isArray(intervals)) intervals.forEach((iv) => iMap.set(iv.driver_number, iv));
+
+            const merged = Array.from(pMap.entries())
+              .map(([num, pos]) => {
+                const d = driverCache.get(num) || {};
+                const iv = iMap.get(num) || {};
+                return {
+                  pos: Number(pos),
+                  code: d.name_acronym || ("#" + num),
+                  team: d.team_name || "Formula 1",
+                  intv: typeof iv.interval === "number" ? iv.interval : (iv.interval || "--"),
+                  gap: typeof iv.gap_to_leader === "number" ? iv.gap_to_leader : (iv.gap_to_leader || "--"),
+                  tyre: "M"
+                };
+              })
+              .filter((x) => !Number.isNaN(x.pos))
+              .sort((a, b) => a.pos - b.pos)
+              .slice(0, 10);
+
+            if (merged.length >= 3) {
+              liveCars = merged;
+              gotLivePositions = true;
+            }
+          }
+
+          if (autoPollEnabled) {
+            pollStatusNote.textContent = gotLivePositions
+              ? "Active 2.0s stream · OpenF1 session feed connected."
+              : "Active 2.0s poll · Waiting for live OpenF1 session (showing fallback).";
+          }
+        } catch (_) {
+          if (autoPollEnabled) {
+            pollStatusNote.textContent = "Active 2.0s poll · Retrying OpenF1 connection...";
+          }
+        } finally {
+          fetchInFlight = false;
+        }
+        renderTimingTower();
+        updateTimestamps();
+      }
+
+      // Wire Controls
+      ledSlider.addEventListener("input", (e) => applyBrightness(e.target.value));
+      ledSlider.addEventListener("change", (e) => applyBrightness(e.target.value));
+
+      syncSlider.addEventListener("input", (e) => applySync(e.target.value));
+      document.querySelectorAll("[data-sync]").forEach((btn) => {
+        btn.addEventListener("click", () => applySync(syncSec + Number(btn.getAttribute("data-sync"))));
+      });
+
+      btnPollToggle.addEventListener("click", () => setAutoPoll(!autoPollEnabled));
+      document.getElementById("btnSyncNow").addEventListener("click", () => fetchOpenF1());
+
+      helpBtn.addEventListener("click", () => toggleHelp());
+      document.getElementById("closeHelpBtn").addEventListener("click", () => toggleHelp(false));
+      document.getElementById("topHelpBtn").addEventListener("click", () => {
+        backdrop.classList.remove("hidden");
+        toggleHelp(true);
+      });
+
+      document.getElementById("btnViewReplay").addEventListener("click", () => {
+        dataMode = "replay";
+        activeView = "timing";
+        document.getElementById("modalModeSubtitle").textContent = "Mode: Live Race Simulator (Mexico City GP)";
+        if (autoPollEnabled) setAutoPoll(false);
+        setViewButtons();
+        renderTimingTower();
+        updateTimestamps();
+      });
+
+      document.getElementById("btnViewOpenF1").addEventListener("click", () => {
+        dataMode = "openf1";
+        activeView = "timing";
+        document.getElementById("modalModeSubtitle").textContent = "Mode: OpenF1 Live Telemetry Feed (2s Poll)";
+        setViewButtons();
+        setAutoPoll(true);
+      });
+
+      document.getElementById("btnViewStandings").addEventListener("click", () => {
+        activeView = "standings";
+        setViewButtons();
+        renderTimingTower();
+      });
+
+      document.getElementById("btnViewWeather").addEventListener("click", () => {
+        activeView = "weather";
+        setViewButtons();
+        fetchOpenF1();
+      });
+
+      document.getElementById("btnColInt").addEventListener("click", () => {
+        timingCol = "int";
+        document.getElementById("btnColInt").classList.add("active");
+        document.getElementById("btnColGap").classList.remove("active");
+        document.getElementById("topColChip").textContent = "INT";
+        renderTimingTower();
+      });
+
+      document.getElementById("btnColGap").addEventListener("click", () => {
+        timingCol = "gap";
+        document.getElementById("btnColGap").classList.add("active");
+        document.getElementById("btnColInt").classList.remove("active");
+        document.getElementById("topColChip").textContent = "GAP";
+        renderTimingTower();
+      });
+
+      document.getElementById("densityCycleBtn").addEventListener("click", (e) => {
+        densityIdx = (densityIdx + 1) % densities.length;
+        const d = densities[densityIdx];
+        root.style.setProperty("--row-pad", d.pad);
+        root.style.setProperty("--row-gap", d.gap);
+        e.target.textContent = "Spacing: " + d.name;
+      });
+
+      document.getElementById("alertScBtn").addEventListener("click", () => {
+        setBanner("sc", "SAFETY CAR", "SC DEPLOYED · DELTA POSITIVE");
+      });
+      document.getElementById("alertOvertakeBtn").addEventListener("click", () => {
+        setBanner("green", "OVERTAKE", "NOR -> P2");
+      });
+      document.getElementById("alertPitBtn").addEventListener("click", () => {
+        setBanner("pit", "PIT STOP", "VER BOX · 2.1s HARD");
+      });
+
+      document.getElementById("doneBtn").addEventListener("click", () => backdrop.classList.add("hidden"));
+      document.getElementById("openModalBtn").addEventListener("click", () => backdrop.classList.remove("hidden"));
+
+      // Replay Simulator Tick
+      setInterval(() => {
+        if (dataMode === "replay") {
+          replayCars.forEach((c, idx) => {
+            if (idx > 0) {
+              const delta = (Math.random() - 0.5) * 0.08;
+              c.intv = Math.max(0.25, Number((c.intv + delta).toFixed(2)));
+              c.gap = Number((replayCars[idx - 1].gap + c.intv).toFixed(2));
+            }
+          });
+          if (Math.random() > 0.72) {
+            lapNum = lapNum >= 71 ? 1 : lapNum + 1;
+          }
+          renderTimingTower();
+          updateTimestamps();
+        }
+      }, 2500);
+
+      async function initWakeLock() {
+        try {
+          if ("wakeLock" in navigator) {
+            await navigator.wakeLock.request("screen");
+            document.getElementById("wakePill").textContent = "Wake Lock: Active";
+          } else {
+            document.getElementById("wakePill").textContent = "Wake Lock: Manual";
+          }
+        } catch (_) {
+          document.getElementById("wakePill").textContent = "Wake Lock: Manual";
+        }
+      }
+
+      applyBrightness(85);
+      applySync(0);
+      renderTimingTower();
+      updateTimestamps();
+      initWakeLock();
+    })();
+  </script>
+</body>
+</html>
